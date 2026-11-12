@@ -3,6 +3,7 @@
 pub mod document;
 pub mod index;
 pub mod text;
+pub mod yaml;
 
 pub use document::{Document, FrontMatterFormat};
 pub use index::{EntryInfo, SingleInfo, list_entries, single_info};

@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-12 (étape 1.2)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-12 (étape 2.1)
 
 ## État des étapes
 
@@ -14,7 +14,7 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 1.6 Index des contenus | fait | |
 | 1.7 Authentification | fait | |
 | 1.8 Interface : liste | fait | |
-| 2.1 Front matter sans perte | à faire | |
+| 2.1 Front matter sans perte | fait | |
 | 2.2 Formulaire d'une entrée | à faire | |
 | 2.3 Enregistrer et publier | à faire | |
 | 2.4 Créer et supprimer | à faire | |
@@ -73,6 +73,11 @@ _(quoi, pourquoi, alternative écartée)_
 - **Messages après redirection** (1.8) : code dans l'adresse (`?ok=saved`) traduit en message fixe ; aucun texte libre n'est relu depuis l'adresse (pas d'injection possible).
 - **`serve` démarre même si le contrat est invalide** (1.8) : l'erreur est journalisée au démarrage et l'interface l'explique ; le site peut être corrigé par un push sans redémarrer l'outil. Configuration invalide ou dépôt inaccessible, en revanche, empêchent le démarrage (message complet).
 - **Message « non modifiable »** (1.8) : reformulé pour un non-technicien (« l'en-tête de ce fichier est écrit en TOML… »), tout en restant précis pour un technicien.
+
+- **Édition ciblée du front matter** (2.1) : module `content::yaml`, qui travaille ligne par ligne sur le texte. Un « bloc » de clé = sa ligne + les lignes plus indentées (ou les `- ` d'une liste écrite au niveau de la clé) ; les lignes vides et commentaires qui suivent un bloc au même niveau n'en font pas partie et ne sont jamais touchés. `Document::set` ne fait **rien** si la clé a déjà la valeur demandée, puis vérifie après écriture que le fichier se relit et redonne exactement la valeur (sinon erreur et document inchangé).
+- **Style d'écriture des valeurs** (2.1) : chaînes entre guillemets doubles (échappements YAML), sauf si l'ancienne valeur était sans guillemets et que la nouvelle peut le rester sans ambiguïté (`layout: page` → `layout: gallery`) ; dates et nombres sans guillemets ; listes en style « en ligne » `["a", "b"]` comme dans le site ; texte multiligne en bloc littéral `|-` (avec indicateur d'indentation si une ligne commence par un blanc ; repli sur une chaîne entre guillemets pour les textes que YAML ne peut pas relire à l'identique en bloc). Le commentaire en fin de ligne d'une clé modifiée est conservé (`tootId: "…"   # ID du pouet…`).
+- **Clé imbriquée vidée** (2.1) : si `fediverse.tootId` était la seule sous-clé, le parent `fediverse:` est retiré aussi (sinon il resterait une clé `null`). S'il reste un commentaire dans le bloc, le parent est gardé.
+- **Test aléatoire déterministe** (2.1) : 3 000 chaînes piégeuses (guillemets, `#`, `: `, tabulations, `\u2028`, emoji, « true », « null »…) écrites dans 5 documents types (CRLF, BOM, sans en-tête…) doivent se relire à l'identique. Il a trouvé deux vrais défauts (blocs littéraux commençant par une tabulation ; séparateur de ligne Unicode), corrigés. Passé une fois à 60 000 cas.
 
 ## Points à valider par Victor
 

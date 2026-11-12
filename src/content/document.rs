@@ -8,6 +8,8 @@ use std::ops::Range;
 use serde_yaml_ng::{Mapping, Value};
 
 use super::ContentError;
+use super::yaml;
+pub use super::yaml::YamlValue;
 
 /// Front matter format, detected from the opening delimiter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -208,6 +210,91 @@ impl Document {
                 weight: self.get(&["weight"]).and_then(Value::as_i64),
             },
         }
+    }
+}
+
+impl Document {
+    /// Sets the value at a key path, rewriting only the lines of that key.
+    /// Does nothing if the key already holds this exact value. On error
+    /// (non-editable format, unsupported structure, result that would not
+    /// parse) the document is left unchanged.
+    pub fn set(&mut self, path: &[impl AsRef<str>], value: &YamlValue) -> Result<(), ContentError> {
+        self.ensure_editable()?;
+        if self.get(path) == Some(&value.to_value()) {
+            return Ok(());
+        }
+        let keys: Vec<&str> = path.iter().map(AsRef::as_ref).collect();
+        let new_fm = yaml::set(self.front_matter(), &keys, value, self.line_ending())?;
+        self.replace_front_matter(&new_fm)?;
+        // Defence in depth: the value must read back exactly as written.
+        if self.get(path) != Some(&value.to_value()) {
+            return Err(ContentError::Invalid(format!(
+                "la valeur de « {} » ne se relit pas à l'identique",
+                keys.join(".")
+            )));
+        }
+        Ok(())
+    }
+
+    /// Removes a key path (no-op if absent).
+    pub fn remove(&mut self, path: &[impl AsRef<str>]) -> Result<(), ContentError> {
+        self.ensure_editable()?;
+        if self.get(path).is_none() {
+            return Ok(());
+        }
+        let keys: Vec<&str> = path.iter().map(AsRef::as_ref).collect();
+        let new_fm = yaml::remove(self.front_matter(), &keys)?;
+        self.replace_front_matter(&new_fm)
+    }
+
+    /// Replaces the text after the front matter.
+    pub fn set_body(&mut self, body: &str) -> Result<(), ContentError> {
+        self.ensure_editable()?;
+        if self.body() == body {
+            return Ok(());
+        }
+        let mut raw = String::with_capacity(self.body_start + body.len());
+        raw.push_str(&self.raw[..self.body_start]);
+        raw.push_str(body);
+        *self = Document::parse(raw)?;
+        Ok(())
+    }
+
+    fn ensure_editable(&self) -> Result<(), ContentError> {
+        if self.is_editable() {
+            Ok(())
+        } else {
+            Err(ContentError::Invalid(
+                "ce fichier n'a pas un en-tête YAML : Esquisse ne le modifie pas".to_string(),
+            ))
+        }
+    }
+
+    /// Rebuilds the file with a new front matter text and re-parses it.
+    fn replace_front_matter(&mut self, fm: &str) -> Result<(), ContentError> {
+        let eol = self.line_ending();
+        let raw = match self.format {
+            FrontMatterFormat::None => {
+                if fm.is_empty() {
+                    return Ok(());
+                }
+                // Create the front matter, after a possible byte order mark.
+                let start = self.fm.start;
+                format!(
+                    "{}---{eol}{fm}---{eol}{}",
+                    &self.raw[..start],
+                    &self.raw[start..]
+                )
+            }
+            _ => format!(
+                "{}{fm}{}",
+                &self.raw[..self.fm.start],
+                &self.raw[self.fm.end..]
+            ),
+        };
+        let parsed = Document::parse(raw)?;
+        *self = parsed;
+        Ok(())
     }
 }
 
