@@ -1,0 +1,12 @@
+{{/* Données d'une photo pour la visionneuse : version grand format, titre, légende, EXIF */}}
+{{ $p := . }}
+{{ $full := site.Params.fullSize | default 2400 }}
+{{ $big := cond (gt $p.Width $full) ($p.Resize (printf "%dx webp" $full)) ($p.Resize (printf "%dx webp" $p.Width)) }}
+{{/* Sans titre déclaré, Hugo renvoie le nom du fichier : on l'ignore */}}
+{{ $title := cond (eq $p.Title $p.Name) "" $p.Title }}
+{{ return dict
+  "big" $big
+  "title" $title
+  "caption" ($p.Params.caption | default "")
+  "exif" (cond site.Params.showExif (partial "exif.html" $p) "")
+}}

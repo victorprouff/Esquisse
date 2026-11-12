@@ -1,0 +1,9 @@
+/target
+/data
+.env
+.env.local
+*.log
+# Sorties Hugo des tests manuels sur le site de test
+tests/fixtures/**/public/
+tests/fixtures/**/resources/
+tests/fixtures/**/.hugo_build.lock

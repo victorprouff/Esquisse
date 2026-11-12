@@ -1,0 +1,5 @@
+# Thème « galerie » — métadonnées
+[module]
+  [module.hugoVersion]
+    extended = false
+    min = "0.155.0"

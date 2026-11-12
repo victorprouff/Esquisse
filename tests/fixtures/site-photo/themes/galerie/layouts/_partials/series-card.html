@@ -1,0 +1,13 @@
+{{ $count := len (.Resources.ByType "image") }}
+<article class="card">
+  <a href="{{ .RelPermalink }}">
+    {{ with partial "cover.html" . }}
+      {{ $t := .Fill "900x675 webp Smart" }}
+      <img src="{{ $t.RelPermalink }}" width="{{ $t.Width }}" height="{{ $t.Height }}" alt="" loading="lazy" decoding="async">
+    {{ end }}
+    <div class="card-body">
+      <h3>{{ .Title }}</h3>
+      <p class="meta">{{ .Date | time.Format "January 2006" }} · {{ $count }} photo{{ if gt $count 1 }}s{{ end }}{{ with .Params.location }} · {{ . }}{{ end }}</p>
+    </div>
+  </a>
+</article>

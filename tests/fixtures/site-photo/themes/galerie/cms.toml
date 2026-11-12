@@ -1,0 +1,144 @@
+# Contrat d'édition du thème « galerie » pour Esquisse (spécification : docs/contrat-theme.md)
+version = 1
+
+# ---------------------------------------------------------------- Séries
+[[types]]
+id = "serie"
+label = "Série"
+label_plural = "Séries"
+folder = "content/series"
+photos = true
+body = true
+sort = "date-desc"
+
+  [[types.fields]]
+  id = "title"
+  label = "Titre"
+  kind = "text"
+  required = true
+
+  [[types.fields]]
+  id = "date"
+  label = "Date"
+  kind = "date"
+  required = true
+  default = "exif"
+
+  [[types.fields]]
+  id = "location"
+  label = "Lieu"
+  kind = "text"
+  hint = "Ex. : Vexin, Val-d'Oise"
+
+  [[types.fields]]
+  id = "description"
+  label = "Résumé"
+  kind = "textarea"
+  hint = "Une ou deux phrases. Affiché sur l'accueil, dans le flux RSS et dans l'aperçu sur Mastodon."
+
+  [[types.fields]]
+  id = "tags"
+  label = "Mots-clés"
+  kind = "list"
+  hint = "Un mot-clé par ligne."
+
+  [[types.fields]]
+  id = "fediverse.tootId"
+  label = "ID du pouet d'annonce"
+  kind = "text"
+  hint = "Le nombre à la fin de l'adresse du pouet. Les réponses s'affichent alors sous la série."
+
+# ---------------------------------------------------------------- Pages libres
+[[types]]
+id = "page"
+label = "Page"
+label_plural = "Pages et articles"
+folder = "content"
+exclude = ["series"]
+photos = true
+body = true
+sort = "title"
+
+  [[types.fields]]
+  id = "title"
+  label = "Titre"
+  kind = "text"
+  required = true
+
+  [[types.fields]]
+  id = "layout"
+  label = "Mise en page"
+  kind = "choice"
+  options = [
+    { value = "page", label = "Texte, avec galeries et photos insérées où je veux" },
+    { value = "gallery", label = "Texte puis toutes les photos du dossier en galerie" },
+  ]
+  empty_label = "Texte (par défaut)"
+
+  [[types.fields]]
+  id = "location"
+  label = "Lieu"
+  kind = "text"
+
+  [[types.fields]]
+  id = "description"
+  label = "Résumé"
+  kind = "textarea"
+
+  [[types.fields]]
+  id = "menus"
+  label = "Afficher dans le menu"
+  kind = "choice"
+  options = [{ value = "main", label = "Oui, menu principal" }]
+  empty_label = "Non"
+
+  [[types.fields]]
+  id = "linkTitle"
+  label = "Titre court dans le menu"
+  kind = "text"
+  hint = "Ex. : Carnet. Sinon, le titre complet."
+
+  [[types.fields]]
+  id = "weight"
+  label = "Position dans le menu"
+  kind = "number"
+  hint = "10 = à gauche (comme Séries), 20 = à droite (comme À propos)."
+
+# ---------------------------------------------------------------- Pages uniques
+[[singles]]
+id = "accueil"
+label = "Accueil"
+file = "content/_index.md"
+body = true
+
+  [[singles.fields]]
+  id = "title"
+  label = "Titre"
+  kind = "text"
+  required = true
+
+  [[singles.fields]]
+  id = "description"
+  label = "Description du site"
+  kind = "textarea"
+
+[[singles]]
+id = "a-propos"
+label = "À propos"
+file = "content/a-propos.md"
+body = true
+
+  [[singles.fields]]
+  id = "title"
+  label = "Titre"
+  kind = "text"
+  required = true
+
+# ---------------------------------------------------------------- Shortcodes (étape 5)
+[[shortcodes]]
+id = "galerie"
+label = "Galerie"
+
+[[shortcodes]]
+id = "photo"
+label = "Photo"

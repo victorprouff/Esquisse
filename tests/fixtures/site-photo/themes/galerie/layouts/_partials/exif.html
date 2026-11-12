@@ -1,0 +1,13 @@
+{{/* Résumé EXIF lisible : « X-T5 · 56 mm · f/2.8 · 1/250 s · ISO 400 » */}}
+{{ $out := slice }}
+{{ with .Meta }}{{ with .Exif }}
+  {{ with .Model }}{{ $out = $out | append (string .) }}{{ end }}
+  {{ with .FocalLength }}{{ $out = $out | append (printf "%s mm" (string (math.Round (float .)))) }}{{ end }}
+  {{ with .FNumber }}{{ $out = $out | append (printf "f/%s" (printf "%.1f" (float .) | replaceRE `\.0$` "")) }}{{ end }}
+  {{ with .ExposureTime }}
+    {{ $e := float . }}
+    {{ if lt $e 1.0 }}{{ $out = $out | append (printf "1/%d s" (int (math.Round (div 1.0 $e)))) }}{{ else }}{{ $out = $out | append (printf "%s s" (string .)) }}{{ end }}
+  {{ end }}
+  {{ with .ISO }}{{ $out = $out | append (printf "ISO %d" (int .)) }}{{ end }}
+{{ end }}{{ end }}
+{{ return (delimit $out " · ") }}

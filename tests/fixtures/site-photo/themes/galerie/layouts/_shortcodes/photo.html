@@ -1,0 +1,24 @@
+{{/*
+  Une photo dans le texte.
+    {{< photo "DSCF1262.jpeg" >}}
+    {{< photo src="DSCF1262.jpeg" legende="Au petit matin" taille="large" >}}
+  taille : normale (largeur du texte, par défaut) · large · pleine (bord à bord)
+  La légende reprend sinon celle déclarée dans « resources ».
+*/}}
+{{ $src := .Get "src" | default (.Get 0) }}
+{{ with .Page.Resources.Get $src }}
+  {{ $p := . }}
+  {{ $d := partial "photo-data.html" $p }}
+  {{ $.Page.Store.Set "lightbox" true }}
+  {{ $taille := $.Get "taille" | default "normale" }}
+  {{ $legende := $.Get "legende" | default $d.caption | default $d.title }}
+  <figure class="photo photo-{{ $taille }}">
+    <a href="{{ $d.big.RelPermalink }}" data-lightbox data-w="{{ $d.big.Width }}" data-h="{{ $d.big.Height }}"
+       data-title="{{ $d.title }}" data-caption="{{ $d.caption }}" data-exif="{{ $d.exif }}">
+      {{ partial "img.html" (dict "img" $p "sizes" (cond (eq $taille "normale") "(max-width: 760px) 100vw, 720px" "100vw") "alt" ($d.title | default $legende) "widths" (cond (eq $taille "normale") (slice 480 800 1200 1600) (slice 800 1200 1600 2400))) }}
+    </a>
+    {{ with $legende }}<figcaption>{{ . }}</figcaption>{{ end }}
+  </figure>
+{{ else }}
+  {{ warnf "photo : introuvable « %s » dans %s" $src $.Page.File.Path }}
+{{ end }}

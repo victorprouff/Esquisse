@@ -1,0 +1,29 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ if .IsHome }}{{ site.Title }}{{ else }}{{ .Title }} · {{ site.Title }}{{ end }}</title>
+{{ $desc := .Description | default site.Params.description }}
+<meta name="description" content="{{ $desc }}">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0f0f10">
+{{ with site.Params.author }}<meta name="author" content="{{ . }}">{{ end }}
+<link rel="canonical" href="{{ .Permalink }}">
+
+{{/* Open Graph : la couverture sert d'aperçu sur Mastodon & co */}}
+<meta property="og:title" content="{{ .Title }}">
+<meta property="og:description" content="{{ $desc }}">
+<meta property="og:url" content="{{ .Permalink }}">
+<meta property="og:type" content="{{ if .IsPage }}article{{ else }}website{{ end }}">
+{{ with partial "cover.html" . }}
+  {{ $og := .Fill "1200x630 webp Smart" }}
+  <meta property="og:image" content="{{ $og.Permalink }}">
+  <meta name="twitter:card" content="summary_large_image">
+{{ end }}
+{{ with site.Params.fediverse.handle }}<meta name="fediverse:creator" content="{{ strings.TrimPrefix "@" . }}">{{ end }}
+{{ with site.Params.fediverse.url }}<link rel="me" href="{{ . }}">{{ end }}
+
+{{ with .OutputFormats.Get "rss" }}<link rel="alternate" type="application/rss+xml" href="{{ .Permalink }}" title="{{ site.Title }}">{{ end }}
+{{ if not .IsHome }}{{ with site.Home.OutputFormats.Get "rss" }}<link rel="alternate" type="application/rss+xml" href="{{ .Permalink }}" title="{{ site.Title }}">{{ end }}{{ end }}
+
+{{ $css := resources.Get "css/main.css" | minify | fingerprint }}
+<link rel="stylesheet" href="{{ $css.RelPermalink }}" integrity="{{ $css.Data.Integrity }}">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='12' fill='%23d9824b'/></svg>">

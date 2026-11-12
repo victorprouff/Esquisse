@@ -1,0 +1,13 @@
+{{/* Page ou article : texte, avec galeries et photos possibles via les shortcodes */}}
+{{ define "main" }}
+<article class="article">
+  <header class="article-head">
+    {{ with .Params.location }}<p class="eyebrow">{{ . }}</p>{{ end }}
+    <h1>{{ .Title }}</h1>
+  </header>
+  <div class="article-body">
+    {{ .Content }}
+  </div>
+  {{ partial "comments.html" . }}
+</article>
+{{ end }}

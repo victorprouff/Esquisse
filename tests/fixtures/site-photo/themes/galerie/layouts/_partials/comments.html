@@ -1,0 +1,15 @@
+{{/*
+  Commentaires du fédivers : les réponses au pouet d'annonce s'affichent ici.
+  Chargement à la demande (aucune requête vers Mastodon tant que le visiteur ne clique pas).
+*/}}
+{{ with .Params.fediverse }}{{ with .tootId }}
+{{ $host := site.Params.fediverse.commentsHost }}
+<section class="comments" data-host="{{ $host }}" data-id="{{ . }}">
+  <h2>Réactions</h2>
+  <p>Ces commentaires sont les réponses à <a href="https://{{ $host }}/@{{ index (split (strings.TrimPrefix "@" site.Params.fediverse.handle) "@") 0 }}/{{ . }}">ce message sur le fédivers</a>. Répondez-y depuis votre compte (Mastodon, Pixelfed…) pour apparaître ici.</p>
+  <button type="button" class="btn" data-load-comments>Afficher les réactions</button>
+  <ol class="comment-list" aria-live="polite"></ol>
+</section>
+{{ $js := resources.Get "js/comments.js" | js.Build (dict "minify" true) | fingerprint }}
+<script src="{{ $js.RelPermalink }}" integrity="{{ $js.Data.Integrity }}" defer></script>
+{{ end }}{{ end }}

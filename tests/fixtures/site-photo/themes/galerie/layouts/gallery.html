@@ -1,0 +1,13 @@
+{{/* Page libre avec galerie : ajouter « layout: gallery » dans le front matter */}}
+{{ define "bodyclass" }}album{{ end }}
+{{ define "main" }}
+<article>
+  <header class="wrap album-head">
+    {{ with .Params.location }}<p class="eyebrow">{{ . }}</p>{{ end }}
+    <h1>{{ .Title }}</h1>
+    {{ with .Content }}<div class="lede prose">{{ . }}</div>{{ end }}
+  </header>
+  {{ partial "gallery.html" . }}
+  <div class="wrap">{{ partial "comments.html" . }}</div>
+</article>
+{{ end }}

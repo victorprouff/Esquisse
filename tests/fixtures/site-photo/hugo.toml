@@ -1,0 +1,58 @@
+baseURL = "https://photo.example.fr/"
+locale = "fr-FR"
+defaultContentLanguage = "fr"
+title = "Victor Prouff — Photographie"
+theme = "galerie"
+
+[pagination]
+  pagerSize = 24
+
+[taxonomies]
+  tag = "tags"
+
+[menus]
+  [[menus.main]]
+    name = "Séries"
+    pageRef = "/series"
+    weight = 10
+  [[menus.main]]
+    name = "À propos"
+    pageRef = "/a-propos"
+    weight = 20
+
+[imaging]
+  resampleFilter = "Lanczos"
+  # Les photos sont ré-encodées en WebP à la compilation
+  [imaging.webp]
+    quality = 82
+  [imaging.jpeg]
+    quality = 82
+  [imaging.exif]
+    disableDate = false
+    disableLatLong = true   # ne jamais publier la géolocalisation
+
+[params]
+  author = "Victor Prouff"
+  description = "Photographie animalière et paysages."
+  # Tailles générées pour les vignettes et la visionneuse
+  thumbSizes = [480, 800, 1200]
+  fullSize = 2400
+  showExif = true
+
+  [params.newsletter]
+    enable = true
+    # Formulaire public Listmonk : https://listmonk.example.fr/subscription/form
+    action = "https://listmonk.example.fr/subscription/form"
+    listUUID = "00000000-0000-0000-0000-000000000000"
+    text = "Recevez les nouvelles séries par e-mail, sans réseau social. Une à deux lettres par mois, au plus."
+
+  [params.fediverse]
+    # Compte affiché dans le pied de page et lien rel="me"
+    handle = "@victor@exemple.social"
+    url = "https://exemple.social/@victor"
+    # Instance où sont publiés les pouets d'annonce (pour les commentaires)
+    commentsHost = "exemple.social"
+
+  [params.social]
+    pixelfed = ""
+    rss = true

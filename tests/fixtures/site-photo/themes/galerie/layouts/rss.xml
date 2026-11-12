@@ -1,0 +1,27 @@
+{{- /* Flux RSS des séries, avec image de couverture : sert à n8n (newsletter, publication fédivers) */ -}}
+{{- $pages := where site.RegularPages "Section" "series" | first 20 -}}
+{{- printf "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>" | safeHTML }}
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title>{{ site.Title }}</title>
+    <link>{{ site.Home.Permalink }}</link>
+    <description>{{ site.Params.description }}</description>
+    <language>{{ site.Language.Locale }}</language>
+    {{ with .OutputFormats.Get "RSS" }}<atom:link href="{{ .Permalink }}" rel="self" type="application/rss+xml" />{{ end }}
+    {{ range $pages }}
+    {{ $count := len (.Resources.ByType "image") }}
+    <item>
+      <title>{{ .Title }}</title>
+      <link>{{ .Permalink }}</link>
+      <guid>{{ .Permalink }}</guid>
+      <pubDate>{{ .Date.Format "Mon, 02 Jan 2006 15:04:05 -0700" }}</pubDate>
+      {{ with .Params.tags }}{{ range . }}<category>{{ . }}</category>{{ end }}{{ end }}
+      {{ with partial "cover.html" . }}{{ $c := .Resize "1600x webp" }}
+      <media:content url="{{ $c.Permalink }}" medium="image" type="image/webp" width="{{ $c.Width }}" height="{{ $c.Height }}" />
+      <enclosure url="{{ $c.Permalink }}" type="image/webp" length="0" />
+      {{ end }}
+      <description>{{ printf "<p>%s</p><p>%d photos — <a href=\"%s\">voir la série</a></p>" (.Description | default .Summary) $count .Permalink | html }}</description>
+    </item>
+    {{ end }}
+  </channel>
+</rss>

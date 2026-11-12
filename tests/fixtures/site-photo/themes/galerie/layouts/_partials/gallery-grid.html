@@ -1,0 +1,18 @@
+{{/*
+  Grille justifiée.
+  dict "page" la page  "photos" liste de ressources images
+*/}}
+{{ $page := .page }}
+{{ $page.Store.Set "lightbox" true }}
+<div class="justified" data-gallery>
+  {{ range $i, $p := .photos }}
+    {{ $d := partial "photo-data.html" $p }}
+    {{ $ratio := div (float $p.Width) $p.Height }}
+    <figure style="--r: {{ $ratio | lang.FormatNumberCustom 4 | replaceRE `,` `.` }}">
+      <a href="{{ $d.big.RelPermalink }}" data-w="{{ $d.big.Width }}" data-h="{{ $d.big.Height }}"
+         data-title="{{ $d.title }}" data-caption="{{ $d.caption }}" data-exif="{{ $d.exif }}">
+        {{ partial "img.html" (dict "img" $p "sizes" "(max-width: 700px) 100vw, 40vw" "alt" ($d.title | default (printf "%s, photo %d" $page.Title (add $i 1))) "eager" (lt $i 3)) }}
+      </a>
+    </figure>
+  {{ end }}
+</div>

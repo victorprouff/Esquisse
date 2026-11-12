@@ -1,0 +1,21 @@
+{{/*
+  Image responsive en WebP.
+  dict "img" ressource  "sizes" attribut sizes  "class" classe  "eager" bool  "alt" texte
+  "widths" tailles à générer (facultatif, sinon params.thumbSizes)
+*/}}
+{{ $img := .img }}
+{{ $widths := .widths | default site.Params.thumbSizes | default (slice 480 800 1200) }}
+{{ $srcset := slice }}
+{{ $fallback := "" }}
+{{ range $widths }}
+  {{ if le . $img.Width }}
+    {{ $r := $img.Resize (printf "%dx webp" .) }}
+    {{ $srcset = $srcset | append (printf "%s %dw" $r.RelPermalink $r.Width) }}
+    {{ $fallback = $r }}
+  {{ end }}
+{{ end }}
+{{ if not $fallback }}{{ $fallback = $img.Resize (printf "%dx webp" $img.Width) }}{{ end }}
+<img src="{{ $fallback.RelPermalink }}" srcset="{{ delimit $srcset ", " }}" sizes="{{ .sizes | default "100vw" }}"
+     width="{{ $img.Width }}" height="{{ $img.Height }}" alt="{{ .alt | default "" }}"
+     {{ with .class }}class="{{ . }}"{{ end }}
+     {{ if .eager }}fetchpriority="high"{{ else }}loading="lazy" decoding="async"{{ end }}>

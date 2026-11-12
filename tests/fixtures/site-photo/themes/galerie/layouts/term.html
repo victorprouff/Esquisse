@@ -1,0 +1,11 @@
+{{ define "main" }}
+<section class="wrap">
+  <header class="page-head">
+    <p class="eyebrow">Mot-clé</p>
+    <h1>{{ .Title }}</h1>
+  </header>
+  <div class="cards">
+    {{ range .Pages }}{{ partial "series-card.html" . }}{{ end }}
+  </div>
+</section>
+{{ end }}

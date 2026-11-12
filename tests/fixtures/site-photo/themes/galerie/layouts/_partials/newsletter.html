@@ -1,0 +1,16 @@
+{{/* Formulaire d'inscription Listmonk (double opt-in à activer côté Listmonk) */}}
+{{ with site.Params.newsletter }}
+<form class="newsletter" method="post" action="{{ .action }}">
+  <h3>Par e-mail</h3>
+  <p>{{ .text }}</p>
+  <input type="hidden" name="l" value="{{ .listUUID }}">
+  <div class="newsletter-row">
+    <label class="sr-only" for="nl-email">Adresse e-mail</label>
+    <input id="nl-email" type="email" name="email" required placeholder="vous@exemple.fr" autocomplete="email">
+    <button type="submit">S'abonner</button>
+  </div>
+  {{/* Champ piège anti-robots : laissé vide par les humains */}}
+  <input class="hp" type="text" name="nonce" tabindex="-1" autocomplete="off" aria-hidden="true">
+  <p class="fineprint">Désinscription en un clic. Aucune donnée transmise à un tiers.</p>
+</form>
+{{ end }}

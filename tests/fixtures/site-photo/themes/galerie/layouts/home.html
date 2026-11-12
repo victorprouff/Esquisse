@@ -1,0 +1,32 @@
+{{ define "bodyclass" }}home{{ end }}
+{{ define "main" }}
+{{ $series := where site.RegularPages "Section" "series" }}
+{{ with index $series 0 }}
+  <section class="hero">
+    {{ with partial "cover.html" . }}
+      {{ partial "img.html" (dict "img" . "sizes" "100vw" "class" "hero-img" "eager" true "widths" (slice 800 1200 1600 2400)) }}
+    {{ end }}
+    <div class="hero-text">
+      <p class="eyebrow">Dernière série</p>
+      <h1><a href="{{ .RelPermalink }}">{{ .Title }}</a></h1>
+      {{ with .Description }}<p class="hero-desc">{{ . }}</p>{{ end }}
+      <a class="btn" href="{{ .RelPermalink }}">Voir la série →</a>
+    </div>
+  </section>
+{{ end }}
+
+<section class="wrap intro">
+  <h2 class="site-title">{{ site.Title }}</h2>
+  {{ .Content }}
+</section>
+
+<section class="wrap">
+  <div class="section-head">
+    <h2>Séries</h2>
+    <a href="{{ (site.GetPage "/series").RelPermalink }}">Toutes les séries →</a>
+  </div>
+  <div class="cards">
+    {{ range after 1 ($series | first 7) }}{{ partial "series-card.html" . }}{{ end }}
+  </div>
+</section>
+{{ end }}

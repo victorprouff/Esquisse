@@ -1,0 +1,26 @@
+<footer class="site-footer" id="suivre">
+  <div class="follow">
+    <h2>Suivre mon travail</h2>
+    <p class="follow-lede">Sans algorithme ni réseau social obligatoire.</p>
+    <div class="follow-grid">
+      {{ if site.Params.newsletter.enable }}
+        {{ partial "newsletter.html" . }}
+      {{ end }}
+      <div class="follow-other">
+        {{ with site.Params.fediverse }}{{ if .handle }}
+        <div class="follow-item">
+          <h3>Depuis le fédivers</h3>
+          <p>Mastodon, Pixelfed… suivez <a href="{{ .url }}" rel="me">{{ .handle }}</a>.</p>
+        </div>
+        {{ end }}{{ end }}
+        {{ if site.Params.social.rss }}
+        <div class="follow-item">
+          <h3>Par flux RSS</h3>
+          <p>Ajoutez <a href="{{ (site.Home.OutputFormats.Get "rss").RelPermalink }}">le flux du site</a> à votre lecteur.</p>
+        </div>
+        {{ end }}
+      </div>
+    </div>
+  </div>
+  <p class="colophon">© {{ now.Year }} {{ site.Params.author }} · Toutes les photos sont protégées, merci de demander avant de les réutiliser.</p>
+</footer>

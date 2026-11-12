@@ -1,0 +1,103 @@
+# Contrat de thème — `cms.toml` (version 1)
+
+Le contrat décrit à Esquisse ce qu'un thème Hugo permet d'éditer. Esquisse génère ses écrans **uniquement** à partir de ce fichier ; il n'interprète rien d'autre du thème.
+
+Exemple complet et à jour : `tests/fixtures/site-photo/themes/galerie/cms.toml`.
+
+## Emplacement et résolution
+
+1. Lire `hugo.toml` à la racine du site (seul format pris en charge en v1 ; `config.toml` accepté comme repli). Clé `theme` : chaîne, ou tableau dont on prend le premier élément.
+2. Si `cms.toml` existe à la racine du site, il est utilisé **tel quel** (remplacement complet, pas de fusion en v1).
+3. Sinon, `themes/<theme>/cms.toml`.
+4. Sinon : erreur claire « Ce site n'a pas de contrat d'édition (cms.toml) ».
+
+## Structure
+
+```toml
+version = 1                      # obligatoire ; toute autre valeur = erreur
+
+[[types]]                        # un type de contenu en dossiers (page bundles)
+id = "serie"                     # identifiant stable, [a-z0-9-]+, unique
+label = "Série"                  # nom affiché (singulier)
+label_plural = "Séries"          # facultatif ; défaut : label + "s"
+folder = "content/series"        # dossier relatif à la racine du site
+exclude = []                     # facultatif : sous-dossiers ignorés (noms)
+photos = true                    # facultatif, défaut false (gestionnaire de photos : étape 3)
+body = true                      # facultatif, défaut true : l'entrée a un texte Markdown
+sort = "date-desc"               # facultatif : "date-desc" (défaut), "date-asc", "title", "weight"
+
+  [[types.fields]]
+  id = "title"                   # clé du front matter ; chemin pointé pour une clé imbriquée
+  label = "Titre"
+  kind = "text"
+  required = true
+
+[[singles]]                      # une page unique, à un emplacement fixe
+id = "accueil"
+label = "Accueil"
+file = "content/_index.md"
+body = true
+
+  [[singles.fields]]
+  id = "title"
+  label = "Titre"
+  kind = "text"
+```
+
+### Entrées d'un type
+
+- Une entrée = un sous-dossier **direct** de `folder` contenant `index.md` : `<folder>/<slug>/index.md`.
+- Les sous-dossiers listés dans `exclude`, ceux qui commencent par `_` ou `.`, et les fichiers `_index.md` sont ignorés.
+- Le slug d'une nouvelle entrée est dérivé du titre : minuscules, accents retirés, caractères hors `[a-z0-9]` remplacés par `-`, tirets multiples fusionnés, 60 caractères maximum. Si le dossier existe déjà : suffixe `-2`, `-3`…
+
+### Champs (`fields`)
+
+| Clé | Obligatoire | Description |
+| --- | --- | --- |
+| `id` | oui | Clé du front matter. Un point désigne une clé imbriquée : `fediverse.tootId` ↔ `fediverse: { tootId: … }` |
+| `label` | oui | Libellé affiché |
+| `kind` | oui | Voir tableau suivant |
+| `required` | non | Défaut `false` |
+| `hint` | non | Aide affichée sous le champ |
+| `default` | non | Valeur à la création d'une entrée. Pour `date` : `"today"` ou `"exif"` (`"exif"` = aujourd'hui tant que l'étape 3 n'existe pas) |
+| `options` | pour `choice` | Liste de chaînes, ou de tables `{ value = "…", label = "…" }` |
+| `empty_label` | non (`choice`) | Libellé de l'option « aucune valeur » ; si absent et champ non requis : « — » |
+
+| `kind` | Formulaire | Valeur écrite dans le front matter |
+| --- | --- | --- |
+| `text` | champ une ligne | chaîne |
+| `textarea` | zone multiligne | chaîne (style bloc YAML si plusieurs lignes) |
+| `date` | sélecteur de date | `AAAA-MM-JJ` |
+| `number` | champ numérique | entier |
+| `bool` | case à cocher | `true` / `false` |
+| `choice` | liste déroulante | chaîne (la `value`) |
+| `list` | une valeur par ligne | liste de chaînes |
+
+Champ facultatif laissé vide : la clé est **retirée** du front matter si elle n'existait pas, **conservée vide** jamais. Si elle existait, elle est retirée (l'utilisateur a vidé le champ).
+
+### Champs gérés par Esquisse, hors `fields`
+
+- `draft` : brouillon natif de Hugo. Une nouvelle entrée est créée avec `draft: true` ; « Publier » le passe à `false` (ou retire la clé). Ne pas le déclarer dans `fields`.
+- Le texte de l'entrée (après le front matter) si `body = true`.
+- `photos` et `cover` si `photos = true` (étape 3 — ne pas implémenter pendant les étapes 1 et 2 ; ces clés doivent être **préservées** si elles existent).
+
+### Shortcodes (étape 5, pour information)
+
+```toml
+[[shortcodes]]
+id = "galerie"
+label = "Galerie"
+# format exact et paramètres : spécifiés à l'étape 5
+```
+
+Les tables `[[shortcodes]]` doivent être **acceptées et ignorées** par le parseur des étapes 1 et 2.
+
+## Front matter : formats
+
+- v1 : **YAML uniquement** (`---` … `---`). Une entrée en TOML (`+++`) ou JSON est **listée** mais marquée « non modifiable ici » avec une explication ; jamais modifiée.
+- Fichier sans front matter : traité comme un front matter vide.
+- Fins de ligne et encodage conservés ; un fichier qui ne se termine pas par un saut de ligne reste ainsi.
+
+## Validation (`esquisse check`)
+
+Erreurs bloquantes, en français, toutes listées d'un coup (pas seulement la première) : version absente ou inconnue, `id` dupliqué, `kind` inconnu, `choice` sans `options`, `folder`/`file` hors du site ou absent (le dossier d'un type peut être vide mais doit exister), clé inconnue (pour attraper les fautes de frappe).

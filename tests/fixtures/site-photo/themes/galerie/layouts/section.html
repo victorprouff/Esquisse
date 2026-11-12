@@ -1,0 +1,14 @@
+{{ define "main" }}
+<section class="wrap">
+  <header class="page-head">
+    <h1>{{ .Title }}</h1>
+    {{ with .Description }}<p class="lede">{{ . }}</p>{{ end }}
+  </header>
+  {{ .Content }}
+  {{ $p := .Paginate .RegularPages }}
+  <div class="cards">
+    {{ range $p.Pages }}{{ partial "series-card.html" . }}{{ end }}
+  </div>
+  {{ partial "pagination.html" . }}
+</section>
+{{ end }}

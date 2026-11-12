@@ -1,0 +1,5 @@
+{{/* Renvoie l'image de couverture d'une page : param « cover », sinon la première photo */}}
+{{ $cover := "" }}
+{{ with .Params.cover }}{{ $cover = $.Resources.Get . }}{{ end }}
+{{ if not $cover }}{{ $cover = index (.Resources.ByType "image") 0 }}{{ end }}
+{{ return $cover }}

@@ -1,0 +1,29 @@
+{{ define "bodyclass" }}album{{ end }}
+{{ define "main" }}
+{{ $photos := sort (.Resources.ByType "image") "Name" }}
+<article>
+  <header class="wrap album-head">
+    <p class="eyebrow">
+      <time datetime="{{ .Date.Format "2006-01-02" }}">{{ .Date | time.Format ":date_long" }}</time>
+      {{ with .Params.location }} · {{ . }}{{ end }}
+      · {{ len $photos }} photos
+    </p>
+    <h1>{{ .Title }}</h1>
+    {{ with .Content }}<div class="lede prose">{{ . }}</div>{{ end }}
+    {{ with .GetTerms "tags" }}
+      <ul class="tags">{{ range . }}<li><a href="{{ .RelPermalink }}">#{{ .LinkTitle }}</a></li>{{ end }}</ul>
+    {{ end }}
+  </header>
+
+  {{ partial "gallery.html" . }}
+
+  <nav class="wrap album-nav" aria-label="Autres séries">
+    {{ with .NextInSection }}<a class="prev" href="{{ .RelPermalink }}"><span>Série précédente</span>{{ .Title }}</a>{{ end }}
+    {{ with .PrevInSection }}<a class="next" href="{{ .RelPermalink }}"><span>Série suivante</span>{{ .Title }}</a>{{ end }}
+  </nav>
+
+  <div class="wrap">{{ partial "comments.html" . }}</div>
+</article>
+
+{{ end }}
+
