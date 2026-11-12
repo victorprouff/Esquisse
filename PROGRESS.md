@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-12 (étape 2.1)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-12 (étape 2.2)
 
 ## État des étapes
 
@@ -15,7 +15,7 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 1.7 Authentification | fait | |
 | 1.8 Interface : liste | fait | |
 | 2.1 Front matter sans perte | fait | |
-| 2.2 Formulaire d'une entrée | à faire | |
+| 2.2 Formulaire d'une entrée | fait | |
 | 2.3 Enregistrer et publier | à faire | |
 | 2.4 Créer et supprimer | à faire | |
 | 2.5 Verrou d'édition | à faire | |
@@ -78,6 +78,13 @@ _(quoi, pourquoi, alternative écartée)_
 - **Style d'écriture des valeurs** (2.1) : chaînes entre guillemets doubles (échappements YAML), sauf si l'ancienne valeur était sans guillemets et que la nouvelle peut le rester sans ambiguïté (`layout: page` → `layout: gallery`) ; dates et nombres sans guillemets ; listes en style « en ligne » `["a", "b"]` comme dans le site ; texte multiligne en bloc littéral `|-` (avec indicateur d'indentation si une ligne commence par un blanc ; repli sur une chaîne entre guillemets pour les textes que YAML ne peut pas relire à l'identique en bloc). Le commentaire en fin de ligne d'une clé modifiée est conservé (`tootId: "…"   # ID du pouet…`).
 - **Clé imbriquée vidée** (2.1) : si `fediverse.tootId` était la seule sous-clé, le parent `fediverse:` est retiré aussi (sinon il resterait une clé `null`). S'il reste un commentaire dans le bloc, le parent est gardé.
 - **Test aléatoire déterministe** (2.1) : 3 000 chaînes piégeuses (guillemets, `#`, `: `, tabulations, `\u2028`, emoji, « true », « null »…) écrites dans 5 documents types (CRLF, BOM, sans en-tête…) doivent se relire à l'identique. Il a trouvé deux vrais défauts (blocs littéraux commençant par une tabulation ; séparateur de ligne Unicode), corrigés. Passé une fois à 60 000 cas.
+
+- **Modèle de formulaire hors du web** (2.2) : `content::form::EntryForm` lit les valeurs actuelles, normalise saisie **et** valeur actuelle de la même façon (espaces de bord, fins de ligne, lignes vides des listes) et n'écrit que les champs dont la forme normalisée a changé. Conséquence : une date `2026-09-03T10:00:00+02:00` affichée `2026-09-03` et non modifiée garde son heure ; un titre avec espace final non modifié n'est pas réécrit.
+- **Valeurs non représentables en lecture seule** (2.2) : une valeur qui ne correspond pas au `kind` (table pour un champ `list`, nombre décimal pour `number`, date dans un format inconnu…) est affichée en lecture seule avec « Valeur trop complexe pour ce formulaire : elle est conservée telle quelle », et n'est jamais écrite.
+- **Case à cocher décochée** (2.2) : écrit `false` si la clé existait, n'ajoute rien sinon. Un `choice` dont la valeur actuelle n'est pas dans les options l'affiche « Valeur actuelle : … » et l'accepte tant qu'elle n'est pas changée.
+- **Saut de ligne protecteur des `<textarea>`** (2.2) : HTML ignore un saut de ligne placé juste après `<textarea>` ; les gabarits en émettent toujours un, pour qu'un texte commençant par une ligne vide ne la perde pas à l'enregistrement.
+- **Noms de champs** (2.2) : `f.<id>` (ex. `f.fediverse.tootId`), pour ne jamais entrer en collision avec `body`, `csrf`, `base` ou `action`.
+- **Empreinte du fichier** (2.2) : le formulaire porte un champ caché `base` = SHA-256 du fichier lu ; il sert en 2.3 à détecter une modification faite ailleurs entre l'ouverture et l'enregistrement.
 
 ## Points à valider par Victor
 

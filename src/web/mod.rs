@@ -4,9 +4,12 @@
 //! Pages are rendered on the server and work with plain HTML forms.
 
 mod assets;
+mod edit;
+mod form_view;
 pub mod fr;
 mod login;
 mod pages;
+mod target;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -267,6 +270,14 @@ pub fn router(state: AppState) -> Router {
     let protected = Router::new()
         .route(&p("/"), get(pages::index))
         .route(&p("/logout"), post(login::logout))
+        .route(
+            &p("/edit/{type_id}/{slug}"),
+            get(edit::show_entry).post(edit::submit_entry),
+        )
+        .route(
+            &p("/single/{id}"),
+            get(edit::show_single).post(edit::submit_single),
+        )
         .layer(middleware::from_fn_with_state(
             state.clone(),
             require_session,

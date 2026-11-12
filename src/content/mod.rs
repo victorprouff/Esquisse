@@ -1,6 +1,7 @@
 //! Site content: reading and writing entries and their front matter.
 
 pub mod document;
+pub mod form;
 pub mod index;
 pub mod text;
 pub mod yaml;
