@@ -3,3 +3,6 @@
 //!
 //! The library holds all the logic; `main.rs` only parses the command line
 //! and delegates to [`cli`].
+
+pub mod auth;
+pub mod cli;
