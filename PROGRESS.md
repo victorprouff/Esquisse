@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-12 (étape 2.5)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-12 (étape 2.6)
 
 ## État des étapes
 
@@ -19,7 +19,7 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 2.3 Enregistrer et publier | fait | |
 | 2.4 Créer et supprimer | fait | |
 | 2.5 Verrou d'édition | fait | |
-| 2.6 Pages uniques | à faire | |
+| 2.6 Pages uniques | fait | |
 
 ## Décisions prises en autonomie
 
@@ -103,6 +103,9 @@ _(quoi, pourquoi, alternative écartée)_
 - **Heure du verrou** (2.5) : heure locale du serveur (« 14 h 32 ») ; dans le conteneur, régler `TZ=Europe/Paris` (à documenter à l'étape 6).
 - **Liste** (2.5) : pastille « Michel modifie » sur les entrées verrouillées par quelqu'un d'autre (verrous actifs seulement).
 - **Verrous oubliés après 24 h** (2.5) sans activité, pour borner la mémoire.
+
+- **Pages uniques** (2.6) : même formulaire, même enregistrement, même verrou que les entrées (type `Target` commun), sans création ni suppression. Commit : `Michel : modification de la page « À propos »`. Un fichier absent est signalé dans la liste et n'est pas éditable (pas de création implicite).
+- **Critère de l'étape 2** (2.6) : `tests/e2e.rs` — connexion par le formulaire, modification du titre de « Forêt de brume », vérification sur le dépôt distant nu : **un** commit, auteur « Michel Prouff », **seul** `content/series/foret-de-brume/index.md` modifié, **seule** la ligne `title`. Puis, si `hugo` est présent, clone du distant, compilation, et le nouveau titre figure dans `public/series/foret-de-brume/index.html` (≈ 25 s : Hugo traite les photos du site de test). Sans Hugo : message explicite, test réussi.
 
 ## Points à valider par Victor
 
