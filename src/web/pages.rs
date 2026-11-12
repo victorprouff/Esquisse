@@ -36,6 +36,8 @@ pub struct EntryRow {
     pub date: Option<String>,
     pub draft: bool,
     pub note: Option<String>,
+    /// « Michel modifie », when someone else holds the edit lock.
+    pub locked_by: Option<String>,
 }
 
 pub struct TypeSection {
@@ -52,6 +54,23 @@ pub struct SingleRow {
     pub href: Option<String>,
     pub label: String,
     pub note: Option<String>,
+    pub locked_by: Option<String>,
+}
+
+/// Short name of whoever else is editing `key`, if anyone.
+fn locked_by(state: &AppState, session: &Session, key: &str) -> Option<String> {
+    state
+        .locks()
+        .active_holder(key)
+        .filter(|h| h.user_id != session.user.id)
+        .map(|h| {
+            let first = h
+                .user_name
+                .split_whitespace()
+                .next()
+                .unwrap_or(&h.user_name);
+            format!("{first} modifie")
+        })
 }
 
 #[derive(Template)]
@@ -121,6 +140,7 @@ pub async fn index(
                             .editable()
                             .then(|| state.url(&format!("/edit/{}/{}", ct.id, e.slug))),
                         date: date_key(&e.date).map(fr::human_date),
+                        locked_by: locked_by(&state, &session, &format!("{}/{}", ct.id, e.slug)),
                         title: e.title,
                         draft: e.draft,
                         note: e.problem,
@@ -143,6 +163,7 @@ pub async fn index(
                     .then(|| state.url(&format!("/single/{}", s.id))),
                 label: s.label.clone(),
                 note: info.problem,
+                locked_by: locked_by(&state, &session, &format!("single/{}", s.id)),
             }
         })
         .collect();

@@ -61,6 +61,22 @@ impl Target {
         }
     }
 
+    /// Key of the edit lock.
+    pub fn lock_key(&self) -> String {
+        match self {
+            Target::Entry { ct, slug } => format!("{}/{slug}", ct.id),
+            Target::Single { single } => format!("single/{}", single.id),
+        }
+    }
+
+    /// « la série « … » », « la page « Accueil » ».
+    pub fn describe(&self, title: &str) -> String {
+        match self {
+            Target::Entry { ct, .. } => format!("{} « {title} »", fr::definite(&ct.label)),
+            Target::Single { single } => format!("la page « {} »", single.label),
+        }
+    }
+
     /// « de la série « … » », « de la page « Accueil » », for commit messages.
     pub fn describe_of(&self, title: &str) -> String {
         match self {

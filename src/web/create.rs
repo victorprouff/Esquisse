@@ -319,6 +319,33 @@ fn entry(
     Ok((target, loaded))
 }
 
+/// Deleting is refused while someone else edits the entry.
+fn check_lock(
+    state: &AppState,
+    session: &Session,
+    target: &Target,
+    loaded: &Loaded,
+) -> Result<(), Box<Response>> {
+    match state
+        .locks()
+        .check_write(&target.lock_key(), &session.user.id)
+    {
+        Ok(()) => Ok(()),
+        Err(holder) => {
+            let expired = state.locks().active_holder(&target.lock_key()).is_none();
+            let view =
+                super::edit::lock_view(target, &title_of(&loaded.doc, target), &holder, expired);
+            Err(Box::new(error_page(
+                state,
+                Some(session),
+                StatusCode::CONFLICT,
+                "Suppression impossible pour l'instant",
+                &view.message,
+            )))
+        }
+    }
+}
+
 pub async fn show_delete(
     State(state): State<AppState>,
     Extension(session): Extension<Session>,
@@ -328,6 +355,9 @@ pub async fn show_delete(
         Ok(x) => x,
         Err(resp) => return *resp,
     };
+    if let Err(resp) = check_lock(&state, &session, &target, &loaded) {
+        return *resp;
+    }
     let Target::Entry { ct, .. } = &target else {
         return error_page(
             &state,
@@ -360,6 +390,9 @@ pub async fn submit_delete(
         Ok(x) => x,
         Err(resp) => return *resp,
     };
+    if let Err(resp) = check_lock(&state, &session, &target, &loaded) {
+        return *resp;
+    }
     let Target::Entry { ct, slug } = &target else {
         return error_page(
             &state,
@@ -404,6 +437,7 @@ pub async fn submit_delete(
 
     match result {
         Ok(_) => {
+            state.locks().forget(&target.lock_key());
             tracing::info!(user = %session.user.id, r#type = %ct.id, %slug, "entrée supprimée");
             Redirect::to(&state.url("/?ok=deleted")).into_response()
         }

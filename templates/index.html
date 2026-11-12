@@ -27,6 +27,7 @@
       {% endif %}
         <span class="entry-title">{{ e.title }}</span>
         {% if e.draft %}<span class="badge badge-draft">Brouillon</span>{% endif %}
+        {% if let Some(who) = e.locked_by %}<span class="badge badge-locked">{{ who }}</span>{% endif %}
         {% if let Some(date) = e.date %}<span class="entry-meta">{{ date }}</span>{% endif %}
         {% if let Some(note) = e.note %}<span class="entry-note">{{ note }}</span>{% endif %}
       {% if e.href.is_some() %}
@@ -48,7 +49,7 @@
     {% for s in singles %}
     <li>
       {% if let Some(href) = s.href %}
-      <a class="entry" href="{{ href }}"><span class="entry-title">{{ s.label }}</span></a>
+      <a class="entry" href="{{ href }}"><span class="entry-title">{{ s.label }}</span>{% if let Some(who) = s.locked_by %}<span class="badge badge-locked">{{ who }}</span>{% endif %}</a>
       {% else %}
       <div class="entry entry-disabled">
         <span class="entry-title">{{ s.label }}</span>

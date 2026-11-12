@@ -5,6 +5,17 @@
 <h1>{{ heading }}{% if draft %} <span class="badge badge-draft">Brouillon</span>{% endif %}</h1>
 {% if let Some(msg) = notice %}<p class="notice notice-ok" role="status">{{ msg }}</p>{% endif %}
 {% if let Some(msg) = error %}<p class="notice notice-error" role="alert">{{ msg }}</p>{% endif %}
+{% if let Some(lock) = lock %}
+<div class="notice notice-warn lock-banner" role="status">
+  <span>{{ lock.message }}</span>
+  {% if lock.can_take %}
+  <form method="post" action="{{ action }}">
+    <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
+    <button type="submit" name="action" value="takeover" class="button">Reprendre la main</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
 <form method="post" action="{{ action }}" class="form">
   <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
   <input type="hidden" name="base" value="{{ base_hash }}">

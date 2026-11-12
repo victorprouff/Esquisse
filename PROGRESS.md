@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-12 (étape 2.4)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-12 (étape 2.5)
 
 ## État des étapes
 
@@ -18,7 +18,7 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 2.2 Formulaire d'une entrée | fait | |
 | 2.3 Enregistrer et publier | fait | |
 | 2.4 Créer et supprimer | fait | |
-| 2.5 Verrou d'édition | à faire | |
+| 2.5 Verrou d'édition | fait | |
 | 2.6 Pages uniques | à faire | |
 
 ## Décisions prises en autonomie
@@ -97,6 +97,12 @@ _(quoi, pourquoi, alternative écartée)_
 - **Slugs** (2.4) : règle du contrat (minuscules, sans accents, `[a-z0-9-]`, 60 caractères au plus, coupés de préférence entre deux mots). Le suffixe `-2`, `-3`… est ajouté si le nom est **pris sur le disque ou exclu par le contrat** (une page « Séries » dans `content/` devient `series-2`, jamais `series`). Un titre sans caractère utilisable (« 🦊 ! ») donne `sans-titre`. Le slug est calculé **après** le `pull`, dans la transaction.
 - **Suppression** (2.4) : page de confirmation (« Supprimer définitivement la série « … » et ses photos ? », « et ses photos » seulement si le type a `photos = true`), puis `git rm -r` du dossier dans une transaction. Le dossier est revérifié après le `pull` : nom d'entrée valide, dossier parent canonique = dossier du type (pas de lien symbolique), `index.md` présent. Les fichiers non suivis par Git qui traîneraient dans le dossier ne sont pas effacés.
 - **Messages de commit** (2.4) : `Michel : nouvelle série « Titre »`, `Michel : suppression de la série « Titre »`.
+
+- **Verrou d'édition** (2.5) : module `locks`, en mémoire, une entrée par contenu (`serie/<slug>`, `single/<id>`). Ouvrir le formulaire prend ou prolonge le verrou, chaque requête sur l'entrée le prolonge, 15 min d'inactivité le rendent « expiré ». Un verrou expiré n'est **pas** donné silencieusement : l'autre utilisateur voit « Michel modifiait … mais n'a rien fait depuis plus de 15 minutes » et le bouton « Reprendre la main » (exigence du plan). Enregistrer, Publier (y compris sans modification) et Annuler le libèrent ; supprimer l'efface.
+- **Écrire exige le verrou** (2.5) : un enregistrement ou une suppression est refusé si quelqu'un d'autre détient le verrou, même expiré (il faut le reprendre explicitement). Son propre verrou expiré, s'il n'a pas été repris, permet encore d'enregistrer. La saisie refusée est réaffichée en lecture seule (`readonly`, donc sélectionnable et copiable, plutôt que `disabled`).
+- **Heure du verrou** (2.5) : heure locale du serveur (« 14 h 32 ») ; dans le conteneur, régler `TZ=Europe/Paris` (à documenter à l'étape 6).
+- **Liste** (2.5) : pastille « Michel modifie » sur les entrées verrouillées par quelqu'un d'autre (verrous actifs seulement).
+- **Verrous oubliés après 24 h** (2.5) sans activité, pour borner la mémoire.
 
 ## Points à valider par Victor
 

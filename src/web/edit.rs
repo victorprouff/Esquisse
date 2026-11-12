@@ -14,6 +14,7 @@ use super::{AppState, PageCtx, Session, error_page, render};
 use crate::content::Document;
 use crate::content::form::{EntryForm, FieldErrors, FormValues, apply, fingerprint};
 use crate::content::write::write_atomic;
+use crate::locks::{Holder, LockState};
 use crate::repo::{Author, CONFLICT_MESSAGE, Prepared, TxError, TxOutcome};
 
 #[derive(Template)]
@@ -31,6 +32,13 @@ pub struct EditPage {
     pub readonly: bool,
     pub notice: Option<String>,
     pub error: Option<String>,
+    pub lock: Option<LockView>,
+}
+
+/// Lock banner shown when someone else is editing.
+pub struct LockView {
+    pub message: String,
+    pub can_take: bool,
 }
 
 /// A loaded document with its form.
@@ -68,6 +76,7 @@ pub fn title_of(doc: &Document, target: &Target) -> String {
 }
 
 pub struct PageState<'a> {
+    pub lock: Option<LockView>,
     pub values: &'a FormValues,
     pub errors: &'a FieldErrors,
     pub base_hash: String,
@@ -100,6 +109,7 @@ pub fn edit_page(
         readonly: page.readonly,
         notice: page.notice,
         error: page.error,
+        lock: page.lock,
     }
 }
 
@@ -170,6 +180,20 @@ fn show(state: &AppState, session: &Session, target: &Target) -> Response {
         Ok(l) => l,
         Err(msg) => return cannot_edit(state, session, &msg),
     };
+    let user = &session.user;
+    let lock = match state
+        .locks()
+        .acquire(&target.lock_key(), &user.id, &user.name)
+    {
+        LockState::Acquired => None,
+        LockState::HeldByOther { holder, expired } => Some(lock_view(
+            target,
+            &title_of(&loaded.doc, target),
+            &holder,
+            expired,
+        )),
+    };
+    let readonly = lock.is_some();
     let page = edit_page(
         state,
         session,
@@ -181,10 +205,41 @@ fn show(state: &AppState, session: &Session, target: &Target) -> Response {
             base_hash: fingerprint(&loaded.raw),
             notice: None,
             error: None,
-            readonly: false,
+            readonly,
+            lock,
         },
     );
     render(StatusCode::OK, &page)
+}
+
+/// « 14 h 32 », in the server's local time.
+fn local_time(t: std::time::SystemTime) -> String {
+    chrono::DateTime::<chrono::Local>::from(t)
+        .format("%H h %M")
+        .to_string()
+}
+
+/// Banner describing someone else's lock.
+pub fn lock_view(target: &Target, title: &str, holder: &Holder, expired: bool) -> LockView {
+    let what = target.describe(title);
+    let since = local_time(holder.since);
+    if expired {
+        LockView {
+            message: format!(
+                "{} modifiait {what} depuis {since}, mais n'a rien fait depuis plus de 15 minutes. Vous pouvez reprendre la main : ses modifications non enregistrées seront perdues.",
+                holder.user_name
+            ),
+            can_take: true,
+        }
+    } else {
+        LockView {
+            message: format!(
+                "{} modifie {what} depuis {since}. Vous pouvez consulter, mais pas modifier, tant qu'elle ou il n'a pas terminé.",
+                holder.user_name
+            ),
+            can_take: false,
+        }
+    }
 }
 
 pub async fn submit_entry(
@@ -226,8 +281,24 @@ async fn submit(
     pairs: Vec<(String, String)>,
 ) -> Response {
     let action = field(&pairs, "action");
-    if action == "cancel" {
-        return Redirect::to(&state.url("/?ok=cancelled")).into_response();
+    let key = target.lock_key();
+    let user = &session.user;
+    match action {
+        "cancel" => {
+            state.locks().release(&key, &user.id);
+            return Redirect::to(&state.url("/?ok=cancelled")).into_response();
+        }
+        "takeover" => {
+            if state.locks().take_over(&key, &user.id, &user.name).is_ok() {
+                tracing::info!(user = %user.id, target = %target.path(), "verrou repris");
+                return Redirect::to(&state.url(&target.path())).into_response();
+            }
+            return show(state, session, target);
+        }
+        _ => {}
+    }
+    if let Err(holder) = state.locks().check_write(&key, &user.id) {
+        return locked(state, session, target, &pairs, &holder);
     }
     let base_hash = field(&pairs, "base").to_string();
     let loaded = match load(state, target) {
@@ -249,6 +320,7 @@ async fn submit(
                     notice: None,
                     error: Some("Certains champs sont à corriger.".to_string()),
                     readonly: false,
+                    lock: None,
                 },
             );
             render(StatusCode::UNPROCESSABLE_ENTITY, &page)
@@ -334,8 +406,12 @@ async fn save(
         .await;
 
     match result {
-        Ok(TxOutcome::Unchanged) => Redirect::to(&state.url("/?ok=unchanged")).into_response(),
+        Ok(TxOutcome::Unchanged) => {
+            state.locks().release(&target.lock_key(), &session.user.id);
+            Redirect::to(&state.url("/?ok=unchanged")).into_response()
+        }
         Ok(TxOutcome::Committed) => {
+            state.locks().release(&target.lock_key(), &session.user.id);
             tracing::info!(user = %session.user.id, target = %target.path(), publish, "contenu enregistré");
             let code = if publish {
                 "published"
@@ -391,7 +467,45 @@ fn redisplay(
             notice: None,
             error: Some(message),
             readonly: false,
+            lock: None,
         },
     );
     render(status, &page)
+}
+
+/// Refuses a write because someone else holds the lock; shows the input
+/// (read-only, still selectable) so that nothing typed is lost.
+fn locked(
+    state: &AppState,
+    session: &Session,
+    target: &Target,
+    pairs: &[(String, String)],
+    holder: &Holder,
+) -> Response {
+    let loaded = match load(state, target) {
+        Ok(l) => l,
+        Err(msg) => return cannot_edit(state, session, &msg),
+    };
+    let expired = state.locks().active_holder(&target.lock_key()).is_none();
+    let values = loaded.form.submitted(pairs);
+    let title = title_of(&loaded.doc, target);
+    let page = edit_page(
+        state,
+        session,
+        target,
+        &loaded,
+        PageState {
+            values: &values,
+            errors: &FieldErrors::new(),
+            base_hash: field(pairs, "base").to_string(),
+            notice: None,
+            error: Some(
+                "Vos modifications n'ont pas été enregistrées. Elles sont affichées ci-dessous : copiez ce que vous voulez garder."
+                    .to_string(),
+            ),
+            readonly: true,
+            lock: Some(lock_view(target, &title, holder, expired)),
+        },
+    );
+    render(StatusCode::CONFLICT, &page)
 }

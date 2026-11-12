@@ -29,6 +29,7 @@ use crate::auth::session::{SESSION_COOKIE, SessionKeys};
 use crate::auth::throttle::Throttle;
 use crate::clock::{Clock, SystemClock};
 use crate::config::{Config, User};
+use crate::locks::LockManager;
 use crate::repo::Repo;
 
 /// Largest accepted form body.
@@ -45,6 +46,7 @@ struct Inner {
     repo: Repo,
     keys: SessionKeys,
     throttle: Throttle,
+    locks: LockManager,
     clock: Arc<dyn Clock>,
     /// Hash verified when the login is unknown, so that the response time
     /// does not reveal which logins exist.
@@ -70,6 +72,7 @@ impl AppState {
         AppState {
             inner: Arc::new(Inner {
                 throttle: Throttle::new(clock.clone()),
+                locks: LockManager::new(clock.clone()),
                 keys,
                 repo,
                 clock,
@@ -94,6 +97,11 @@ impl AppState {
 
     pub(crate) fn throttle(&self) -> &Throttle {
         &self.inner.throttle
+    }
+
+    /// Edit locks.
+    pub fn locks(&self) -> &LockManager {
+        &self.inner.locks
     }
 
     pub fn clock(&self) -> &Arc<dyn Clock> {

@@ -9,17 +9,17 @@
   {% else %}
   <label for="{{ f.html_id }}">{{ f.label }}{% if f.required %} <span class="required-mark" aria-hidden="true">*</span>{% endif %}</label>
   {% if f.kind == "text" %}
-  <input type="text" id="{{ f.html_id }}" name="{{ f.name }}" value="{{ f.value }}"{% if f.required %} required{% endif %}{% if readonly %} disabled{% endif %}>
+  <input type="text" id="{{ f.html_id }}" name="{{ f.name }}" value="{{ f.value }}"{% if f.required %} required{% endif %}{% if readonly %} readonly{% endif %}>
   {% else if f.kind == "textarea" %}
-  <textarea id="{{ f.html_id }}" name="{{ f.name }}" rows="3"{% if f.required %} required{% endif %}{% if readonly %} disabled{% endif %}>
+  <textarea id="{{ f.html_id }}" name="{{ f.name }}" rows="3"{% if f.required %} required{% endif %}{% if readonly %} readonly{% endif %}>
 {{ f.value }}</textarea>
   {% else if f.kind == "list" %}
-  <textarea id="{{ f.html_id }}" name="{{ f.name }}" rows="3"{% if f.required %} required{% endif %}{% if readonly %} disabled{% endif %}>
+  <textarea id="{{ f.html_id }}" name="{{ f.name }}" rows="3"{% if f.required %} required{% endif %}{% if readonly %} readonly{% endif %}>
 {{ f.value }}</textarea>
   {% else if f.kind == "date" %}
-  <input type="date" id="{{ f.html_id }}" name="{{ f.name }}" value="{{ f.value }}"{% if f.required %} required{% endif %}{% if readonly %} disabled{% endif %}>
+  <input type="date" id="{{ f.html_id }}" name="{{ f.name }}" value="{{ f.value }}"{% if f.required %} required{% endif %}{% if readonly %} readonly{% endif %}>
   {% else if f.kind == "number" %}
-  <input type="number" step="1" inputmode="numeric" id="{{ f.html_id }}" name="{{ f.name }}" value="{{ f.value }}"{% if f.required %} required{% endif %}{% if readonly %} disabled{% endif %}>
+  <input type="number" step="1" inputmode="numeric" id="{{ f.html_id }}" name="{{ f.name }}" value="{{ f.value }}"{% if f.required %} required{% endif %}{% if readonly %} readonly{% endif %}>
   {% else if f.kind == "choice" %}
   <select id="{{ f.html_id }}" name="{{ f.name }}"{% if f.required %} required{% endif %}{% if readonly %} disabled{% endif %}>
     {% for o in f.options %}
@@ -39,7 +39,7 @@
 {% if has_body %}
 <div class="field">
   <label for="body">Texte</label>
-  <textarea id="body" name="body" class="body-text" rows="14"{% if readonly %} disabled{% endif %}>
+  <textarea id="body" name="body" class="body-text" rows="14"{% if readonly %} readonly{% endif %}>
 {{ body_value }}</textarea>
   <p class="hint">Markdown : **gras**, *italique*, ## Titre, [lien](https://…), - liste.</p>
 </div>
