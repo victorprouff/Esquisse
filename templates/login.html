@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Connexion{% endblock %}
+{% block body_class %}page-login{% endblock %}
+{% block content %}
+<h1>Connexion</h1>
+{% if let Some(error) = error %}
+<p class="notice notice-error" role="alert">{{ error }}</p>
+{% endif %}
+<form method="post" action="{{ ctx.base }}/login" class="form login-form">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="field">
+    <label for="username">Identifiant</label>
+    <input id="username" name="username" type="text" value="{{ username }}"
+           autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required autofocus>
+  </div>
+  <div class="field">
+    <label for="password">Mot de passe</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+  </div>
+  <button type="submit" class="button button-primary button-wide">Se connecter</button>
+</form>
+{% endblock %}

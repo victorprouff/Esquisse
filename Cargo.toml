@@ -16,9 +16,11 @@ base64 = "0.23.1"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.6.7", features = ["derive"] }
 getrandom = "0.4.3"
+hmac = "0.13.0"
 rpassword = "7.5.5"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_yaml_ng = "0.10.0"
+sha2 = "0.11.0"
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "process", "time", "signal", "net", "sync", "fs", "io-util"] }
 toml = "1.2.1"

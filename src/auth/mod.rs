@@ -1,4 +1,8 @@
-//! Authentication: password hashing (Argon2id).
+//! Authentication: password hashing (Argon2id), signed sessions, CSRF
+//! tokens and login throttling.
+
+pub mod session;
+pub mod throttle;
 
 use argon2::Argon2;
 use argon2::password_hash::phc::PasswordHash;

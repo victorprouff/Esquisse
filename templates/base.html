@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f6f4ef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1b1a18" media="(prefers-color-scheme: dark)">
+<meta name="robots" content="noindex, nofollow">
+<title>{% block title %}{% endblock %} · {{ ctx.site_title }}</title>
+<link rel="stylesheet" href="{{ ctx.base }}/static/style.css?v={{ ctx.version }}">
+<link rel="manifest" href="{{ ctx.base }}/static/manifest.webmanifest">
+<link rel="icon" href="{{ ctx.base }}/static/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{{ ctx.base }}/static/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Esquisse">
+</head>
+<body class="{% block body_class %}{% endblock %}">
+<header class="topbar">
+  <a class="topbar-site" href="{{ ctx.base }}/">{{ ctx.site_title }}</a>
+  {% if let Some(name) = ctx.user_name %}
+  <form class="topbar-user" method="post" action="{{ ctx.base }}/logout">
+    <span class="topbar-name">{{ name }}</span>
+    <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
+    <button type="submit" class="link-button">Se déconnecter</button>
+  </form>
+  {% endif %}
+</header>
+<main class="page">
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>

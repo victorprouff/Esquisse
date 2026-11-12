@@ -1,0 +1,411 @@
+//! Web interface: axum routes and askama templates.
+//!
+//! Every route lives under the path of `CMS_PUBLIC_URL` (e.g. `/edition`).
+//! Pages are rendered on the server and work with plain HTML forms.
+
+mod assets;
+mod login;
+mod pages;
+
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+use askama::Template;
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::extract::{ConnectInfo, Request, State};
+use axum::http::header::{self, HeaderMap, HeaderValue};
+use axum::http::{Method, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::routing::{get, post};
+
+use crate::auth::session::{SESSION_COOKIE, SessionKeys};
+use crate::auth::throttle::Throttle;
+use crate::clock::{Clock, SystemClock};
+use crate::config::{Config, User};
+use crate::repo::Repo;
+
+/// Largest accepted form body.
+pub const MAX_FORM_BYTES: usize = 2 * 1024 * 1024;
+
+/// Shared application state.
+#[derive(Clone)]
+pub struct AppState {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
+    config: Config,
+    repo: Repo,
+    keys: SessionKeys,
+    throttle: Throttle,
+    clock: Arc<dyn Clock>,
+    /// Hash verified when the login is unknown, so that the response time
+    /// does not reveal which logins exist.
+    dummy_hash: String,
+}
+
+impl AppState {
+    /// Builds the state with the real clock.
+    pub fn new(config: Config, repo: Repo) -> AppState {
+        AppState::with_clock(config, repo, Arc::new(SystemClock))
+    }
+
+    /// Builds the state with an injectable clock (tests).
+    pub fn with_clock(config: Config, repo: Repo, clock: Arc<dyn Clock>) -> AppState {
+        let keys = SessionKeys::new(config.secret.expose());
+        let dummy_hash =
+            crate::auth::hash_password("esquisse-dummy-password").unwrap_or_else(|_| String::new());
+        AppState {
+            inner: Arc::new(Inner {
+                throttle: Throttle::new(clock.clone()),
+                keys,
+                repo,
+                clock,
+                config,
+                dummy_hash,
+            }),
+        }
+    }
+
+    pub fn config(&self) -> &Config {
+        &self.inner.config
+    }
+
+    pub fn repo(&self) -> &Repo {
+        &self.inner.repo
+    }
+
+    pub(crate) fn keys(&self) -> &SessionKeys {
+        &self.inner.keys
+    }
+
+    pub(crate) fn throttle(&self) -> &Throttle {
+        &self.inner.throttle
+    }
+
+    pub fn clock(&self) -> &Arc<dyn Clock> {
+        &self.inner.clock
+    }
+
+    /// Base path of every route (`""` or `/edition`).
+    pub fn base(&self) -> &str {
+        &self.inner.config.public_url.base_path
+    }
+
+    /// Absolute path of a route (`/edition/login`).
+    pub fn url(&self, path: &str) -> String {
+        format!("{}{path}", self.base())
+    }
+
+    /// Builds a `Set-Cookie` header value with the security attributes.
+    pub(crate) fn cookie(&self, name: &str, value: &str, max_age: u64) -> HeaderValue {
+        let path = if self.base().is_empty() {
+            "/"
+        } else {
+            self.base()
+        };
+        let secure = if self.inner.config.public_url.secure_cookies {
+            "; Secure"
+        } else {
+            ""
+        };
+        let s = format!(
+            "{name}={value}; Path={path}; HttpOnly; SameSite=Strict{secure}; Max-Age={max_age}"
+        );
+        // Invariant: names and values are base64url or ASCII constants.
+        HeaderValue::from_str(&s).unwrap_or_else(|_| HeaderValue::from_static(""))
+    }
+}
+
+/// The logged-in user of the current request, with its CSRF token.
+#[derive(Debug, Clone)]
+pub struct Session {
+    pub user: User,
+    pub csrf: String,
+}
+
+/// Values shared by every page template.
+#[derive(Debug, Clone)]
+pub struct PageCtx {
+    pub base: String,
+    pub site_title: String,
+    pub user_name: Option<String>,
+    pub csrf: String,
+    pub version: &'static str,
+}
+
+impl PageCtx {
+    pub fn new(state: &AppState, session: Option<&Session>) -> PageCtx {
+        PageCtx {
+            base: state.base().to_string(),
+            site_title: crate::contract::site_title(state.repo().dir())
+                .unwrap_or_else(|| "Esquisse".to_string()),
+            user_name: session.map(|s| s.user.name.clone()),
+            csrf: session.map(|s| s.csrf.clone()).unwrap_or_default(),
+            version: env!("CARGO_PKG_VERSION"),
+        }
+    }
+}
+
+/// Renders a template, or a plain error if rendering fails.
+pub fn render<T: Template>(status: StatusCode, template: &T) -> Response {
+    match template.render() {
+        Ok(html) => (status, Html(html)).into_response(),
+        Err(e) => {
+            tracing::error!(error = %e, "échec du rendu d'un gabarit");
+            (StatusCode::INTERNAL_SERVER_ERROR, "Erreur interne").into_response()
+        }
+    }
+}
+
+#[derive(Template)]
+#[template(path = "error.html")]
+struct ErrorPage {
+    ctx: PageCtx,
+    title: String,
+    message: String,
+}
+
+/// An error page with a title and a message.
+pub fn error_page(
+    state: &AppState,
+    session: Option<&Session>,
+    status: StatusCode,
+    title: &str,
+    message: &str,
+) -> Response {
+    render(
+        status,
+        &ErrorPage {
+            ctx: PageCtx::new(state, session),
+            title: title.to_string(),
+            message: message.to_string(),
+        },
+    )
+}
+
+/// Reads a cookie from the request headers.
+pub fn read_cookie(headers: &HeaderMap, name: &str) -> Option<String> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .filter_map(|pair| pair.trim().split_once('='))
+        .find(|(k, _)| *k == name)
+        .map(|(_, v)| v.to_string())
+}
+
+/// Client address: the last `X-Forwarded-For` entry (added by the reverse
+/// proxy) or the socket address.
+pub fn client_ip(req_headers: &HeaderMap, connect: Option<&ConnectInfo<SocketAddr>>) -> String {
+    if let Some(xff) = req_headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+    {
+        if let Some(last) = xff.split(',').map(str::trim).rfind(|s| !s.is_empty()) {
+            return last.chars().take(64).collect();
+        }
+    }
+    connect
+        .map(|c| c.0.ip().to_string())
+        .unwrap_or_else(|| "inconnue".to_string())
+}
+
+/// First value of a field in an urlencoded body.
+pub fn form_value(body: &[u8], name: &str) -> Option<String> {
+    url::form_urlencoded::parse(body)
+        .find(|(k, _)| k == name)
+        .map(|(_, v)| v.into_owned())
+}
+
+/// Builds the application router. Routes are registered with the base path
+/// as an explicit prefix (axum's `nest` would not serve `/edition/`).
+pub fn router(state: AppState) -> Router {
+    let base = state.base().to_string();
+    let p = |path: &str| format!("{base}{path}");
+
+    let protected = Router::new()
+        .route(&p("/"), get(pages::index))
+        .route(&p("/logout"), post(login::logout))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            require_session,
+        ));
+
+    let mut app = Router::new()
+        .route(&p("/health"), get(pages::health))
+        .route(
+            &p("/login"),
+            get(login::login_page).post(login::login_submit),
+        )
+        .route(&p("/static/{file}"), get(assets::serve))
+        .merge(protected);
+    if !base.is_empty() {
+        let index = p("/");
+        let to_index = move || {
+            let index = index.clone();
+            async move { Redirect::to(&index) }
+        };
+        app = app
+            .route(&base, get(to_index.clone()))
+            .route("/", get(to_index));
+    }
+    app.fallback(not_found)
+        .layer(middleware::from_fn(security_headers))
+        .with_state(state)
+}
+
+async fn not_found(State(state): State<AppState>) -> Response {
+    error_page(
+        &state,
+        None,
+        StatusCode::NOT_FOUND,
+        "Page introuvable",
+        "Cette page n'existe pas (ou plus).",
+    )
+}
+
+/// Adds security headers to every response.
+async fn security_headers(req: Request, next: Next) -> Response {
+    let is_static = req.uri().path().contains("/static/");
+    let mut resp = next.run(req).await;
+    let h = resp.headers_mut();
+    h.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(
+            "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; \
+             object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+        ),
+    );
+    h.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    h.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("same-origin"),
+    );
+    h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    if !is_static && !h.contains_key(header::CACHE_CONTROL) {
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
+    resp
+}
+
+/// Requires a valid session; checks the CSRF token of every `POST`;
+/// renews the session cookie (sliding expiry).
+async fn require_session(State(state): State<AppState>, req: Request, next: Next) -> Response {
+    let now = state.clock().now();
+    let data =
+        read_cookie(req.headers(), SESSION_COOKIE).and_then(|c| state.keys().verify(&c, now));
+    let Some(data) = data else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    let Some(user) = state.config().user(&data.user).cloned() else {
+        // The account was removed from CMS_USERS.
+        let mut resp = Redirect::to(&state.url("/login")).into_response();
+        resp.headers_mut()
+            .append(header::SET_COOKIE, state.cookie(SESSION_COOKIE, "", 0));
+        return resp;
+    };
+    let session = Session {
+        csrf: state.keys().csrf_token(&data.nonce),
+        user,
+    };
+
+    let mut req = req;
+    if req.method() == Method::POST {
+        let (parts, body) = req.into_parts();
+        let bytes = match to_bytes(body, MAX_FORM_BYTES).await {
+            Ok(b) => b,
+            Err(_) => {
+                return error_page(
+                    &state,
+                    Some(&session),
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    "Envoi trop volumineux",
+                    "Le formulaire envoyé est trop volumineux.",
+                );
+            }
+        };
+        let is_form = parts
+            .headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.starts_with("application/x-www-form-urlencoded"));
+        let token = if is_form {
+            form_value(&bytes, "csrf")
+        } else {
+            parts
+                .headers
+                .get("x-csrf-token")
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string)
+        };
+        if !token.is_some_and(|t| state.keys().check_csrf(&data.nonce, &t)) {
+            tracing::warn!(user = %session.user.id, "requête POST refusée : jeton CSRF absent ou invalide");
+            return error_page(
+                &state,
+                Some(&session),
+                StatusCode::FORBIDDEN,
+                "Action refusée",
+                "Le jeton de sécurité de ce formulaire est absent ou périmé. Rechargez la page, puis recommencez.",
+            );
+        }
+        req = Request::from_parts(parts, Body::from(bytes));
+    }
+
+    req.extensions_mut().insert(session);
+    let mut resp = next.run(req).await;
+    if state.keys().needs_refresh(&data, now) {
+        let value = state.keys().refresh(&data, now);
+        resp.headers_mut().append(
+            header::SET_COOKIE,
+            state.cookie(
+                SESSION_COOKIE,
+                &value,
+                crate::auth::session::SESSION_TTL.as_secs(),
+            ),
+        );
+    }
+    resp
+}
+
+/// Starts the HTTP server and runs until Ctrl-C or SIGTERM.
+pub async fn serve(state: AppState) -> std::io::Result<()> {
+    let addr = state.config().listen;
+    let app = router(state.clone());
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    tracing::info!(%addr, url = %state.config().public_url.url, "Esquisse est prêt");
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut s) => {
+                s.recv().await;
+            }
+            Err(_) => std::future::pending::<()>().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+    tokio::select! {
+        () = ctrl_c => {},
+        () = terminate => {},
+    }
+    tracing::info!("arrêt demandé");
+}

@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-12 (étape 1.6)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-12 (étape 1.7)
 
 ## État des étapes
 
@@ -12,7 +12,7 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 1.4 Dépôt | fait | |
 | 1.5 Contrat de thème | fait | |
 | 1.6 Index des contenus | fait | |
-| 1.7 Authentification | à faire | |
+| 1.7 Authentification | fait | |
 | 1.8 Interface : liste | à faire | |
 | 2.1 Front matter sans perte | à faire | |
 | 2.2 Formulaire d'une entrée | à faire | |
@@ -56,6 +56,16 @@ _(quoi, pourquoi, alternative écartée)_
 
 - **Index des contenus** (1.6) : les liens symboliques dans un dossier de type sont ignorés (ils pourraient mener hors du site) ; les entrées sans date sont listées en dernier (puis par titre) pour les tris par date ; le tri par titre ignore la casse et les accents. Une entrée au front matter YAML illisible est listée « non modifiable » avec la raison, jamais masquée. Les clés YAML dupliquées rendent l'entrée non modifiable (refus de `serde_yaml_ng`), ce qui évite d'écrire sur un fichier ambigu.
 - **Dépendance `unicode-normalization`** (1.6) : retrait des accents pour le tri et, en 2.4, pour les slugs. Crate de référence (Servo).
+
+- **Sessions sans stockage** (1.7) : cookie `esquisse_session` = `v1|identifiant|émis|expire|nonce` en base64url + HMAC-SHA256 (clé `CMS_SECRET`). Durée 14 jours, renouvelée (nouveau cookie, même nonce) dès que le cookie a plus d'une heure : 14 jours **glissants** sans réécrire le cookie à chaque requête. Un compte retiré de `CMS_USERS` perd aussitôt sa session.
+- **CSRF** (1.7) : jeton = HMAC du nonce de session, vérifié par un middleware sur **tout** `POST` protégé (le corps du formulaire est lu puis rendu au gestionnaire) ; pour un envoi qui n'est pas un formulaire classique (étape 3, envois de photos en JS), le jeton est attendu dans l'en-tête `X-CSRF-Token`. Le formulaire de connexion a aussi son jeton, lié à un cookie pré-connexion (`esquisse_login`, double soumission).
+- **Freinage des connexions** (1.7) : compteurs en mémoire par identifiant **et** par IP ; à partir du 5ᵉ échec, chaque tentative doit attendre 5 s, puis 10 s, 20 s… (plafond 15 min), même avec le bon mot de passe ; un succès remet les compteurs à zéro ; oubli après 24 h sans échec. Un identifiant inconnu fait vérifier un hash factice, pour ne pas révéler par le temps de réponse quels comptes existent.
+- **Adresse IP du client** (1.7) : dernière valeur de `X-Forwarded-For` (celle ajoutée par Traefik), sinon l'adresse de la connexion. À valider : si l'outil était exposé **sans** proxy, un attaquant pourrait choisir cette valeur et contourner le freinage par IP (le freinage par identifiant reste actif).
+- **En-têtes de sécurité** (1.7) : CSP stricte (`default-src 'self'`, aucun script tiers, `frame-ancestors 'none'`), `nosniff`, `Referrer-Policy: same-origin`, `X-Frame-Options: DENY`, `Cache-Control: no-store` sur les pages (les fichiers statiques sont mis en cache 24 h).
+- **Routes préfixées explicitement** (1.7) : `Router::nest` d'axum 0.8 ne sert pas `/edition/` ; chaque route est donc déclarée avec le chemin de base en préfixe. `/edition` et `/` redirigent vers `/edition/`.
+- **Horloge injectable** (1.7) : module `clock` (trait `Clock`, `ManualClock` pour les tests), utilisé par les sessions, le freinage et, en 2.5, les verrous d'édition.
+- **Dépendances `hmac` et `sha2`** (1.7) : signature des cookies et jetons CSRF (RustCrypto, déjà la famille d'`argon2`). `sha2` reste en 0.11.0 : 0.11.1 exige Rust 1.88, au-delà du `rust-version` déclaré.
+- **Icônes** (1.7) : `icon.svg` écrite à la main, `icon-192.png` et `icon-512.png` générées par un petit script (iOS n'accepte pas le SVG pour l'écran d'accueil). Le manifeste utilise des adresses relatives, valables quel que soit le chemin de base.
 
 ## Points à valider par Victor
 
