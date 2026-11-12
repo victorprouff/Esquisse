@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-12 (étape 1.3)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-12 (étape 1.4)
 
 ## État des étapes
 
@@ -9,7 +9,7 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 1.1 Squelette | fait | |
 | 1.2 Ligne de commande | fait (serve/check complétés en 1.3–1.8) | |
 | 1.3 Configuration | fait | |
-| 1.4 Dépôt | à faire | |
+| 1.4 Dépôt | fait | |
 | 1.5 Contrat de thème | à faire | |
 | 1.6 Index des contenus | à faire | |
 | 1.7 Authentification | à faire | |
@@ -39,6 +39,13 @@ _(quoi, pourquoi, alternative écartée)_
 - **Identifiants de compte** limités à `[A-Za-z0-9._-]` (1.3), pour pouvoir les placer sans échappement dans le cookie de session.
 - **Dépendance `url`** (1.3) : analyse de `CMS_PUBLIC_URL` (schéma, hôte, chemin de base). Crate de référence de l'écosystème.
 - **Secrets jamais affichés** (1.3) : type `Secret<T>` dont le `Debug` masque la valeur (secret, hashes, jeton) ; les erreurs de configuration ne citent jamais un hash.
+
+- **Garde d'écriture typée** (1.4) : les opérations Git qui écrivent (`add`, `rm`, `commit`, `push`, `pull`, `reset_keep`) exigent un `WriteGuard`, qu'on n'obtient qu'en prenant le mutex du dépôt. Oublier le verrou devient une erreur de compilation.
+- **`pull` = `fetch` + `merge --ff-only`** (1.4), après vérification par `merge-base --is-ancestor` : à jour ou en avance → rien ; en retard → avance rapide ; divergé → erreur `Diverged` sans rien toucher.
+- **Jeton HTTPS** (1.4) : transmis dans un en-tête `Authorization: Basic` (utilisateur `x-access-token`, format GitHub) via `GIT_CONFIG_COUNT/KEY/VALUE` dans l'environnement : jamais dans l'URL, ni dans `.git/config`, ni dans les arguments du processus ; il est en plus masqué (`***`) dans tout message d'erreur.
+- **Committer = auteur** (1.4) : le clone n'a pas d'identité Git ; `GIT_COMMITTER_NAME/EMAIL` reprennent l'utilisateur connecté. Les commits se font avec `--no-verify` et `commit.gpgsign=false` (aucun crochet du dépôt du site n'est exécuté).
+- **`SITE_DIR` doit être la racine d'un dépôt** (1.4) : sinon Git remonterait jusqu'à un dépôt parent (cas réel rencontré : les dossiers temporaires des tests sont dans `target/`, à l'intérieur du dépôt Esquisse). `SITE_DIR` sans remote `origin` : les commits restent locaux, `pull`/`push` sont sans effet.
+- **Dossiers temporaires des tests sous `target/tmp`** (`CARGO_TARGET_TMPDIR`) plutôt que `/tmp` (1.4) : Hugo installé en snap ne voit pas le `/tmp` de l'hôte.
 
 ## Points à valider par Victor
 
