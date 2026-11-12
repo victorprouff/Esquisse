@@ -1,0 +1,19 @@
+# attendu : identifiant « serie » dupliqué
+# attendu : [[types]] « serie » : champ « title » dupliqué
+version = 1
+[[types]]
+id = "serie"
+label = "Série"
+folder = "content/series"
+  [[types.fields]]
+  id = "title"
+  label = "Titre"
+  kind = "text"
+  [[types.fields]]
+  id = "title"
+  label = "Titre encore"
+  kind = "text"
+[[singles]]
+id = "serie"
+label = "Accueil"
+file = "content/_index.md"

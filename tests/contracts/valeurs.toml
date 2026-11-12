@@ -1,0 +1,59 @@
+# attendu : [[types]] « Serie » : identifiant « Serie » invalide
+# attendu : tri « alpha » inconnu
+# attendu : champ « draft » : la clé « draft » est gérée par Esquisse
+# attendu : champ « cover » : la clé « cover » est gérée par Esquisse
+# attendu : champ « date » : valeur par défaut « hier » invalide
+# attendu : champ « n » : valeur par défaut « dix » invalide (attendu : un nombre entier)
+# attendu : champ « c » : valeur par défaut « z » invalide (attendu : l'une des options)
+# attendu : « empty_label » n'a de sens que pour kind = "choice"
+# attendu : « photos » doit valoir true ou false
+# attendu : les champs « a » et « a.b » se chevauchent
+version = 1
+[[types]]
+id = "Serie"
+label = "Série"
+folder = "content/series"
+[[types]]
+id = "serie"
+label = "Série"
+folder = "content/series"
+sort = "alpha"
+photos = "oui"
+  [[types.fields]]
+  id = "draft"
+  label = "Brouillon"
+  kind = "bool"
+  [[types.fields]]
+  id = "date"
+  label = "Date"
+  kind = "date"
+  default = "hier"
+  [[types.fields]]
+  id = "n"
+  label = "N"
+  kind = "number"
+  default = "dix"
+  empty_label = "aucun"
+  [[types.fields]]
+  id = "c"
+  label = "C"
+  kind = "choice"
+  options = ["x", "y"]
+  default = "z"
+  [[types.fields]]
+  id = "a"
+  label = "A"
+  kind = "text"
+  [[types.fields]]
+  id = "a.b"
+  label = "AB"
+  kind = "text"
+[[types]]
+id = "oeuvre"
+label = "Œuvre"
+folder = "content/series"
+photos = true
+  [[types.fields]]
+  id = "cover"
+  label = "Couverture"
+  kind = "text"

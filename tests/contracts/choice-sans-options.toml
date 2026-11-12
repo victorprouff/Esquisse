@@ -1,0 +1,22 @@
+# attendu : champ « layout » : un champ « choice » doit déclarer ses « options »
+# attendu : champ « vide » : un champ « choice » doit déclarer ses « options »
+# attendu : champ « titre » : « options » n'a de sens que pour kind = "choice"
+version = 1
+[[types]]
+id = "page"
+label = "Page"
+folder = "content"
+  [[types.fields]]
+  id = "layout"
+  label = "Mise en page"
+  kind = "choice"
+  [[types.fields]]
+  id = "vide"
+  label = "Vide"
+  kind = "choice"
+  options = []
+  [[types.fields]]
+  id = "titre"
+  label = "Titre"
+  kind = "text"
+  options = ["a"]

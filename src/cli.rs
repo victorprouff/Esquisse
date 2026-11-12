@@ -1,11 +1,15 @@
 //! Command line interface.
 
 use std::io::{BufRead, IsTerminal, Write};
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
 use clap::{Parser, Subcommand};
 
 use crate::auth;
+use crate::config::Config;
+use crate::contract;
+use crate::repo::Repo;
 
 /// Esquisse : outil d'édition web pour un site Hugo.
 #[derive(Debug, Parser)]
@@ -24,7 +28,11 @@ pub enum Command {
     /// Affiche une clé aléatoire de 32 octets (pour CMS_SECRET).
     Secret,
     /// Valide la configuration et le contrat de thème, et affiche toutes les erreurs.
-    Check,
+    Check {
+        /// Ne valider que le contrat du site situé dans ce dossier (sans configuration).
+        #[arg(long, value_name = "DOSSIER")]
+        site: Option<PathBuf>,
+    },
 }
 
 /// Runs the parsed command.
@@ -36,7 +44,7 @@ pub fn run(cli: Cli) -> anyhow::Result<()> {
             println!("{}", auth::generate_secret()?);
             Ok(())
         }
-        Command::Check => bail!("la commande « check » n'est pas encore disponible"),
+        Command::Check { site } => check(site),
     }
 }
 
@@ -66,5 +74,39 @@ fn hash_password() -> anyhow::Result<()> {
     let hash = auth::hash_password(&password)?;
     let mut out = std::io::stdout().lock();
     writeln!(out, "{hash}")?;
+    Ok(())
+}
+
+/// Validates the configuration (unless `site` is given), opens or clones the
+/// repository, and validates the theme contract.
+fn check(site: Option<PathBuf>) -> anyhow::Result<()> {
+    let site_dir = match site {
+        Some(dir) => dir,
+        None => {
+            let config = Config::from_env().map_err(|e| anyhow::anyhow!("{e}"))?;
+            println!("Configuration valide ({} compte(s)).", config.users.len());
+            let runtime = tokio::runtime::Runtime::new()?;
+            let repo = runtime
+                .block_on(Repo::from_config(&config))
+                .context("dépôt du site inaccessible")?;
+            println!("Dépôt du site : {}", repo.dir().display());
+            repo.dir().to_path_buf()
+        }
+    };
+    check_contract(&site_dir)
+}
+
+fn check_contract(site: &Path) -> anyhow::Result<()> {
+    let loaded = contract::load(site)?;
+    for w in &loaded.warnings {
+        println!("Avertissement : {w}");
+    }
+    let c = &loaded.contract;
+    println!(
+        "Contrat valide ({}) : {} type(s) de contenu, {} page(s) unique(s).",
+        c.source.display(),
+        c.types.len(),
+        c.singles.len()
+    );
     Ok(())
 }

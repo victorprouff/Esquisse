@@ -1,0 +1,5 @@
+# attendu : « version » est absente
+[[types]]
+id = "serie"
+label = "Série"
+folder = "content/series"

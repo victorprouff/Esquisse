@@ -60,3 +60,44 @@ fn secret_prints_32_random_bytes() {
     let s = String::from_utf8(out.stdout).unwrap();
     assert_eq!(s.trim().len(), 43);
 }
+
+#[test]
+fn check_site_validates_the_fixture_contract() {
+    let out = esquisse()
+        .args([
+            "check",
+            "--site",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/site-photo"),
+        ])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{stdout}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(stdout.contains("Contrat valide"), "{stdout}");
+    assert!(stdout.contains("2 type(s)"), "{stdout}");
+}
+
+#[test]
+fn check_without_configuration_lists_every_missing_variable() {
+    let out = esquisse()
+        .arg("check")
+        .env_clear()
+        .env("PATH", std::env::var("PATH").unwrap_or_default())
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    for v in [
+        "CMS_USERS",
+        "CMS_SECRET",
+        "CMS_PUBLIC_URL",
+        "GIT_REPO",
+        "SITE_PUBLIC_URL",
+    ] {
+        assert!(stderr.contains(v), "{v} absent : {stderr}");
+    }
+}

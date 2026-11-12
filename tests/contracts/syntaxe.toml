@@ -1,0 +1,5 @@
+# attendu : erreur de syntaxe TOML
+# attendu : ligne 4
+version = 1
+[[types]
+id = "serie"

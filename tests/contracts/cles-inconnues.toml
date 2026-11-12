@@ -1,0 +1,16 @@
+# attendu : clé inconnue « tpyes » à la racine du contrat (vouliez-vous dire « types » ?)
+# attendu : clé inconnue « lable » dans [[types]] « serie » (vouliez-vous dire « label » ?)
+# attendu : clé inconnue « requried » dans [[types]] « serie », champ « title » (vouliez-vous dire « required » ?)
+# attendu : [[types]] « serie » : « label » est obligatoire
+version = 1
+[[tpyes]]
+id = "x"
+[[types]]
+id = "serie"
+lable = "Série"
+folder = "content/series"
+  [[types.fields]]
+  id = "title"
+  label = "Titre"
+  kind = "text"
+  requried = true

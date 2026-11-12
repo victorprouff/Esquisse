@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-12 (étape 1.4)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-12 (étape 1.5)
 
 ## État des étapes
 
@@ -10,7 +10,7 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 1.2 Ligne de commande | fait (serve/check complétés en 1.3–1.8) | |
 | 1.3 Configuration | fait | |
 | 1.4 Dépôt | fait | |
-| 1.5 Contrat de thème | à faire | |
+| 1.5 Contrat de thème | fait | |
 | 1.6 Index des contenus | à faire | |
 | 1.7 Authentification | à faire | |
 | 1.8 Interface : liste | à faire | |
@@ -46,6 +46,13 @@ _(quoi, pourquoi, alternative écartée)_
 - **Committer = auteur** (1.4) : le clone n'a pas d'identité Git ; `GIT_COMMITTER_NAME/EMAIL` reprennent l'utilisateur connecté. Les commits se font avec `--no-verify` et `commit.gpgsign=false` (aucun crochet du dépôt du site n'est exécuté).
 - **`SITE_DIR` doit être la racine d'un dépôt** (1.4) : sinon Git remonterait jusqu'à un dépôt parent (cas réel rencontré : les dossiers temporaires des tests sont dans `target/`, à l'intérieur du dépôt Esquisse). `SITE_DIR` sans remote `origin` : les commits restent locaux, `pull`/`push` sont sans effet.
 - **Dossiers temporaires des tests sous `target/tmp`** (`CARGO_TARGET_TMPDIR`) plutôt que `/tmp` (1.4) : Hugo installé en snap ne voit pas le `/tmp` de l'hôte.
+
+- **Validation manuelle du contrat** (1.5) : le TOML est lu en table générique puis validé à la main, pour lister **toutes** les erreurs d'un coup (serde s'arrête à la première). Les clés inconnues proposent la clé la plus proche (« vouliez-vous dire « label » ? »).
+- **Contradiction relevée** (1.5) : `contrat-theme.md` classe « `file` absent » en erreur bloquante, alors que le plan (1.6) prévoit d'afficher la « présence du fichier » d'une page unique. Choix : pour un `single`, un fichier absent est un **avertissement** (affiché par `check`) ; son dossier, lui, doit exister. Le dossier d'un type absent reste une erreur.
+- **Règles de validation ajoutées** (1.5), non écrites dans la spécification mais dans son esprit : identifiants uniques entre types **et** pages uniques (ils partagent l'espace des adresses) ; champs `draft` (toujours), `photos` et `cover` (si `photos = true`) refusés car gérés par Esquisse ; deux champs qui se chevauchent (`a` et `a.b`) refusés ; `options`/`empty_label` refusés hors `choice` ; valeur `default` vérifiée selon le `kind` ; liens symboliques menant hors du site refusés ; un contrat sans aucun type ni page unique refusé.
+- **`esquisse check --site <dossier>`** (1.5) : valide seulement le contrat d'un dossier, sans configuration — pratique pour l'auteur d'un thème. Sans option, `check` valide la configuration, ouvre (ou clone) le dépôt comme `serve`, puis valide le contrat.
+- **Dépendance `chrono`** (1.5) : validation des dates `AAAA-MM-JJ` (défauts du contrat, puis formulaires), date du jour, heure locale du verrou d'édition. Sans les fonctionnalités par défaut (seulement `clock` et `std`).
+- **Contrats invalides de test** (1.5) : `tests/contracts/*.toml`, chacun annoté de lignes `# attendu : …` que le test vérifie dans le message d'erreur.
 
 ## Points à valider par Victor
 

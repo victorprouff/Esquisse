@@ -1,0 +1,6 @@
+# attendu : version 2 inconnue
+version = 2
+[[types]]
+id = "serie"
+label = "Série"
+folder = "content/series"

@@ -1,0 +1,21 @@
+# attendu : [[types]] « hors » : « folder » = « ../ailleurs » doit être un chemin relatif à l'intérieur du site
+# attendu : [[types]] « absolu » : « folder » = « /etc » doit être un chemin relatif
+# attendu : [[types]] « absent » : le dossier « content/oeuvres » n'existe pas dans le site
+# attendu : [[singles]] « contact » : le dossier de « content/contact/index.md » n'existe pas dans le site
+version = 1
+[[types]]
+id = "hors"
+label = "Hors"
+folder = "../ailleurs"
+[[types]]
+id = "absolu"
+label = "Absolu"
+folder = "/etc"
+[[types]]
+id = "absent"
+label = "Œuvre"
+folder = "content/oeuvres"
+[[singles]]
+id = "contact"
+label = "Contact"
+file = "content/contact/index.md"

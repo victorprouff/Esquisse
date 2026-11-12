@@ -1,0 +1,14 @@
+# attendu : [[types]] « serie », champ « title » : kind « texte » inconnu (valeurs possibles : text, textarea, date, number, bool, choice, list)
+# attendu : [[types]] « serie », champ « date » : « kind » est obligatoire
+version = 1
+[[types]]
+id = "serie"
+label = "Série"
+folder = "content/series"
+  [[types.fields]]
+  id = "title"
+  label = "Titre"
+  kind = "texte"
+  [[types.fields]]
+  id = "date"
+  label = "Date"
