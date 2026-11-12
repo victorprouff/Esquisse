@@ -109,6 +109,10 @@ _(quoi, pourquoi, alternative écartée)_
 
 - **Barre d'actions sur téléphone** (vérification manuelle) : en 375 px, trois boutons débordaient. La barre fixe du bas ne garde que « Enregistrer » et « Publier » ; « Annuler les modifications » (qui libère le verrou) passe sous le formulaire, à côté de « Supprimer… ».
 
+- **Renforcement après l'étape 2** : tests ajoutés — aucun mot de passe, secret, jeton Git, cookie de session ni jeton CSRF dans les journaux (journal capturé au niveau TRACE, y compris lors d'un échec de push) ; formulaire de plus de 2 Mo refusé (413) ; trois enregistrements simultanés sérialisés par le mutex (trois commits, clone propre) ; fichier en CRLF modifié qui garde ses CRLF ; compte retiré de `CMS_USERS` ou `CMS_SECRET` changée → session invalide ; `check` avec configuration complète, contrat invalide (toutes les erreurs listées), `SITE_DIR` qui n'est pas un dépôt.
+- **Message d'en-tête YAML invalide** : « l'en-tête YAML est invalide à la ligne 4 du fichier (détail technique : …) », numéro de ligne du **fichier** ; clé dupliquée → « l'en-tête YAML contient deux fois la même clé ».
+- **Test des journaux isolé** dans son propre binaire (`tests/logs.rs`) : `tracing` met en cache l'intérêt de chaque point de journalisation pour tout le processus, ce qui rend un abonné local au fil d'exécution peu fiable quand d'autres tests tournent en parallèle.
+
 ## Points à valider par Victor
 
 1. **Retrait d'un commit local non poussé** (2.3) : quand un push échoue, Esquisse retire son propre commit local (`git reset --keep <commit d'avant>`) pour que le clone reste identique au site publié, puis rejoue la modification une fois. Aucun historique publié n'est touché, mais c'est techniquement une réécriture locale : à confirmer (l'alternative — garder le commit et fusionner — laisserait le clone bloqué en cas de conflit).

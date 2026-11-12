@@ -101,3 +101,114 @@ fn check_without_configuration_lists_every_missing_variable() {
         assert!(stderr.contains(v), "{v} absent : {stderr}");
     }
 }
+
+fn site_repo() -> (tempfile::TempDir, std::path::PathBuf) {
+    let base = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
+    std::fs::create_dir_all(&base).unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("esquisse-cli-")
+        .tempdir_in(base)
+        .unwrap();
+    let site = tmp.path().join("site");
+    let status = Command::new("cp")
+        .args([
+            "-r",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/site-photo"),
+        ])
+        .arg(&site)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    for args in [
+        vec!["init", "-q", "-b", "main"],
+        vec!["add", "-A"],
+        vec![
+            "-c",
+            "user.name=T",
+            "-c",
+            "user.email=t@e.fr",
+            "commit",
+            "-qm",
+            "init",
+        ],
+    ] {
+        assert!(
+            Command::new("git")
+                .arg("-C")
+                .arg(&site)
+                .args(args)
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
+    (tmp, site)
+}
+
+fn full_env(cmd: &mut Command, site: &std::path::Path) {
+    let hash = esquisse::auth::hash_password("x").unwrap();
+    cmd.env_clear()
+        .env("PATH", std::env::var("PATH").unwrap_or_default())
+        .env("CMS_USERS", format!("michel:{hash}:Michel:m@example.fr"))
+        .env("CMS_SECRET", "k".repeat(40))
+        .env("CMS_PUBLIC_URL", "https://photo.example.fr/edition")
+        .env("SITE_DIR", site)
+        .env("SITE_PUBLIC_URL", "https://photo.example.fr");
+}
+
+#[test]
+fn check_with_a_full_configuration() {
+    let (_tmp, site) = site_repo();
+    let mut cmd = esquisse();
+    cmd.arg("check");
+    full_env(&mut cmd, &site);
+    let out = cmd.output().unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{stdout}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        stdout.contains("Configuration valide (1 compte(s))."),
+        "{stdout}"
+    );
+    assert!(stdout.contains("Contrat valide"), "{stdout}");
+}
+
+#[test]
+fn check_lists_every_contract_error() {
+    let (_tmp, site) = site_repo();
+    std::fs::write(
+        site.join("cms.toml"),
+        "version = 2\n[[types]]\nid = \"x\"\nlable = \"X\"\nfolder = \"../dehors\"\n",
+    )
+    .unwrap();
+    let mut cmd = esquisse();
+    cmd.arg("check");
+    full_env(&mut cmd, &site);
+    let out = cmd.output().unwrap();
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("version 2 inconnue"), "{stderr}");
+    assert!(stderr.contains("clé inconnue « lable »"), "{stderr}");
+    assert!(stderr.contains("« label » est obligatoire"), "{stderr}");
+    assert!(stderr.contains("« ../dehors »"), "{stderr}");
+}
+
+#[test]
+fn site_dir_that_is_not_a_repository() {
+    let base = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
+    std::fs::create_dir_all(&base).unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("esquisse-cli-")
+        .tempdir_in(base)
+        .unwrap();
+    let mut cmd = esquisse();
+    cmd.arg("check");
+    full_env(&mut cmd, tmp.path());
+    let out = cmd.output().unwrap();
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("n'est pas un dépôt Git"), "{stderr}");
+}

@@ -328,9 +328,19 @@ pub(crate) fn parse_yaml(text: &str) -> Result<Mapping, ContentError> {
         Ok(_) => Err(ContentError::Invalid(
             "le front matter n'est pas une liste de clés et de valeurs".to_string(),
         )),
-        Err(e) => Err(ContentError::Invalid(format!(
-            "le front matter YAML est invalide : {e}"
-        ))),
+        Err(e) => Err(ContentError::Invalid(match e.location() {
+            // The location of a duplicate key is the start of the mapping:
+            // not worth showing.
+            _ if e.to_string().starts_with("duplicate entry") => {
+                format!("l'en-tête YAML contient deux fois la même clé (détail technique : {e})")
+            }
+            // +1: the opening `---` line comes before the front matter text.
+            Some(loc) => format!(
+                "l'en-tête YAML est invalide à la ligne {} du fichier (détail technique : {e})",
+                loc.line() + 1
+            ),
+            None => format!("l'en-tête YAML est invalide (détail technique : {e})"),
+        })),
     }
 }
 
@@ -382,10 +392,11 @@ mod tests {
     #[test]
     fn unterminated_and_invalid_yaml() {
         assert!(Document::parse("---\ntitle: A\n").is_err());
-        assert!(Document::parse("---\ntitle: [\n---\n").is_err());
+        let err = Document::parse("---\ntitle: a\nb: c: d\n---\n").unwrap_err();
+        assert!(err.to_string().contains("à la ligne 3 du fichier"), "{err}");
         assert!(Document::parse("---\n- a\n---\n").is_err());
-        let dup = Document::parse("---\ntitle: a\ntitle: b\n---\n");
-        assert!(dup.is_err(), "les clés dupliquées doivent être refusées");
+        let dup = Document::parse("---\ntitle: a\ntitle: b\n---\n").unwrap_err();
+        assert!(dup.to_string().contains("deux fois la même clé"), "{dup}");
     }
 
     #[test]
