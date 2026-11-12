@@ -4,6 +4,7 @@
 //! Pages are rendered on the server and work with plain HTML forms.
 
 mod assets;
+mod create;
 mod edit;
 mod form_view;
 pub mod fr;
@@ -273,6 +274,14 @@ pub fn router(state: AppState) -> Router {
         .route(
             &p("/edit/{type_id}/{slug}"),
             get(edit::show_entry).post(edit::submit_entry),
+        )
+        .route(
+            &p("/new/{type_id}"),
+            get(create::show_new).post(create::submit_new),
+        )
+        .route(
+            &p("/delete/{type_id}/{slug}"),
+            get(create::show_delete).post(create::submit_delete),
         )
         .route(
             &p("/single/{id}"),

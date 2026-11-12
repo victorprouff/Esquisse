@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-12 (étape 2.3)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-12 (étape 2.4)
 
 ## État des étapes
 
@@ -17,7 +17,7 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 2.1 Front matter sans perte | fait | |
 | 2.2 Formulaire d'une entrée | fait | |
 | 2.3 Enregistrer et publier | fait | |
-| 2.4 Créer et supprimer | à faire | |
+| 2.4 Créer et supprimer | fait | |
 | 2.5 Verrou d'édition | à faire | |
 | 2.6 Pages uniques | à faire | |
 
@@ -92,6 +92,11 @@ _(quoi, pourquoi, alternative écartée)_
 - **Messages de commit** (2.3) : `Michel : modification de la série « Titre »`, `Michel : publication de la série « Titre »` (prénom = premier mot du nom affiché ; titre **après** modification). Auteur et committer = l'utilisateur connecté.
 - **Après enregistrement, retour à la liste** (2.3) avec le message adapté : « Brouillon enregistré. Il n'est pas visible sur le site. », « Enregistré. Le site sera à jour dans une à deux minutes. », « Publié. … », « Aucune modification. ».
 - **Messages d'erreur Git** (2.3) : les lignes `hint:` de Git sont retirées du résumé, et la classification (push refusé, etc.) se fait sur la sortie complète — défaut réel trouvé par le test de push concurrent.
+
+- **Formulaire de création** (2.4) : le titre (champ `title`) et les champs `required`, préremplis avec les valeurs `default` du contrat (`exif`/`today` → date du jour, en heure locale du serveur). Le fichier créé suit l'ordre des champs du contrat (saisies, sinon valeurs par défaut), puis `draft: true`, sans texte. Une case décochée n'est pas écrite.
+- **Slugs** (2.4) : règle du contrat (minuscules, sans accents, `[a-z0-9-]`, 60 caractères au plus, coupés de préférence entre deux mots). Le suffixe `-2`, `-3`… est ajouté si le nom est **pris sur le disque ou exclu par le contrat** (une page « Séries » dans `content/` devient `series-2`, jamais `series`). Un titre sans caractère utilisable (« 🦊 ! ») donne `sans-titre`. Le slug est calculé **après** le `pull`, dans la transaction.
+- **Suppression** (2.4) : page de confirmation (« Supprimer définitivement la série « … » et ses photos ? », « et ses photos » seulement si le type a `photos = true`), puis `git rm -r` du dossier dans une transaction. Le dossier est revérifié après le `pull` : nom d'entrée valide, dossier parent canonique = dossier du type (pas de lien symbolique), `index.md` présent. Les fichiers non suivis par Git qui traîneraient dans le dossier ne sont pas effacés.
+- **Messages de commit** (2.4) : `Michel : nouvelle série « Titre »`, `Michel : suppression de la série « Titre »`.
 
 ## Points à valider par Victor
 

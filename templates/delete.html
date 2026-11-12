@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Supprimer{% endblock %}
+{% block content %}
+<h1>Supprimer</h1>
+<p class="notice notice-warn">{{ question }}</p>
+<p>Le contenu disparaîtra du site à la prochaine mise à jour, dans une à deux minutes.</p>
+<form method="post" action="{{ action }}" class="form">
+  <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
+  <div class="actions">
+    <button type="submit" class="button button-danger">Supprimer définitivement</button>
+    <a class="button button-secondary" href="{{ back }}">Annuler</a>
+  </div>
+</form>
+{% endblock %}

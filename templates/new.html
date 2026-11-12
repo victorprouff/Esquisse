@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+<a class="back" href="{{ ctx.base }}/">← Retour à la liste</a>
+<h1>{{ heading }}</h1>
+{% if let Some(msg) = error %}<p class="notice notice-error" role="alert">{{ msg }}</p>{% endif %}
+<p class="hint">Le reste (texte, autres champs) se remplit à l'étape suivante. Rien n'est publié tant que vous n'avez pas cliqué sur « Publier ».</p>
+<form method="post" action="{{ action }}" class="form">
+  <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
+  {% include "fields.html" %}
+  <div class="actions">
+    <button type="submit" class="button button-primary">Créer</button>
+    <a class="button button-secondary" href="{{ ctx.base }}/">Annuler</a>
+  </div>
+</form>
+{% endblock %}
