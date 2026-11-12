@@ -38,7 +38,7 @@ pub enum Command {
 /// Runs the parsed command.
 pub fn run(cli: Cli) -> anyhow::Result<()> {
     match cli.command {
-        Command::Serve => bail!("la commande « serve » n'est pas encore disponible"),
+        Command::Serve => serve(),
         Command::HashPassword => hash_password(),
         Command::Secret => {
             println!("{}", auth::generate_secret()?);
@@ -109,4 +109,38 @@ fn check_contract(site: &Path) -> anyhow::Result<()> {
         c.singles.len()
     );
     Ok(())
+}
+
+/// Loads the configuration, prepares the working copy and serves the web
+/// interface until stopped.
+fn serve() -> anyhow::Result<()> {
+    let config = Config::from_env().map_err(|e| anyhow::anyhow!("{e}"))?;
+    init_logging(&config.log);
+    let runtime = tokio::runtime::Runtime::new()?;
+    runtime.block_on(async move {
+        let repo = Repo::from_config(&config)
+            .await
+            .context("dépôt du site inaccessible")?;
+        tracing::info!(dir = %repo.dir().display(), branch = repo.branch(), "dépôt prêt");
+        // An invalid contract does not prevent starting: it can be fixed by a
+        // push to the site repository, and the interface explains the problem.
+        match contract::load(repo.dir()) {
+            Ok(loaded) => {
+                for w in &loaded.warnings {
+                    tracing::warn!("contrat : {w}");
+                }
+            }
+            Err(e) => tracing::error!("contrat de thème inutilisable : {e}"),
+        }
+        let state = crate::web::AppState::new(config, repo);
+        crate::web::serve(state)
+            .await
+            .context("le serveur web s'est arrêté sur une erreur")
+    })
+}
+
+fn init_logging(level: &str) {
+    let filter = tracing_subscriber::EnvFilter::try_new(level)
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+    let _ = tracing_subscriber::fmt().with_env_filter(filter).try_init();
 }

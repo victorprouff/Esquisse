@@ -1,5 +1,65 @@
 {% extends "base.html" %}
 {% block title %}Contenus{% endblock %}
 {% block content %}
-<h1>Contenus</h1>
+{% if let Some(msg) = flash %}
+<p class="notice notice-ok" role="status">{{ msg }}</p>
+{% endif %}
+
+{% for section in sections %}
+<section class="section" id="type-{{ section.id }}">
+  <div class="section-head">
+    <h2>{{ section.label_plural }} <span class="count">({{ section.count }})</span></h2>
+    <a class="button button-primary" href="{{ section.new_href }}">{{ section.new_label }}</a>
+  </div>
+  {% if let Some(error) = section.error %}
+  <p class="notice notice-error">{{ error }}</p>
+  {% endif %}
+  {% if section.entries.is_empty() %}
+  <p class="empty">Rien pour l'instant.</p>
+  {% else %}
+  <ul class="entries">
+    {% for e in section.entries %}
+    <li>
+      {% if let Some(href) = e.href %}
+      <a class="entry" href="{{ href }}">
+      {% else %}
+      <div class="entry entry-disabled">
+      {% endif %}
+        <span class="entry-title">{{ e.title }}</span>
+        {% if e.draft %}<span class="badge badge-draft">Brouillon</span>{% endif %}
+        {% if let Some(date) = e.date %}<span class="entry-meta">{{ date }}</span>{% endif %}
+        {% if let Some(note) = e.note %}<span class="entry-note">{{ note }}</span>{% endif %}
+      {% if e.href.is_some() %}
+      </a>
+      {% else %}
+      </div>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endfor %}
+
+{% if !singles.is_empty() %}
+<section class="section" id="pages-uniques">
+  <div class="section-head"><h2>Pages du site</h2></div>
+  <ul class="entries">
+    {% for s in singles %}
+    <li>
+      {% if let Some(href) = s.href %}
+      <a class="entry" href="{{ href }}"><span class="entry-title">{{ s.label }}</span></a>
+      {% else %}
+      <div class="entry entry-disabled">
+        <span class="entry-title">{{ s.label }}</span>
+        {% if let Some(note) = s.note %}<span class="entry-note">{{ note }}</span>{% endif %}
+      </div>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<p><a href="{{ site_url }}" rel="noopener">Voir le site</a></p>
 {% endblock %}

@@ -1,0 +1,141 @@
+//! French wording helpers: articles and adjectives agreeing with a type
+//! label, and human-readable dates.
+//!
+//! The contract only gives a label (« Série », « Page », « Œuvre »), not its
+//! gender. Heuristic: a label whose last word ends in « e » (série, page,
+//! œuvre) or is « photo » is feminine, anything else masculine. Wrong for a
+//! few words (« article », « livre »), harmless: only wording changes.
+
+use crate::content::text::fold;
+
+/// Whether the label is treated as feminine.
+pub fn is_feminine(label: &str) -> bool {
+    let f = fold(label.trim());
+    let last_word = f.split_whitespace().last().unwrap_or("");
+    last_word.ends_with('e') || last_word == "photo"
+}
+
+fn starts_with_vowel(label: &str) -> bool {
+    fold(label.trim())
+        .chars()
+        .next()
+        .is_some_and(|c| "aeiouyh".contains(c))
+}
+
+/// Label in lowercase, except acronyms (« FAQ » stays « FAQ »).
+pub fn lower(label: &str) -> String {
+    let t = label.trim();
+    if t.chars().nth(1).is_some_and(char::is_uppercase) {
+        return t.to_string();
+    }
+    let mut it = t.chars();
+    match it.next() {
+        Some(first) => first.to_lowercase().chain(it).collect(),
+        None => String::new(),
+    }
+}
+
+/// « la série », « l'œuvre », « le carnet ».
+pub fn definite(label: &str) -> String {
+    let l = lower(label);
+    if starts_with_vowel(label) {
+        format!("l'{l}")
+    } else if is_feminine(label) {
+        format!("la {l}")
+    } else {
+        format!("le {l}")
+    }
+}
+
+/// « de la série », « de l'œuvre », « du carnet ».
+pub fn of_definite(label: &str) -> String {
+    let d = definite(label);
+    match d.strip_prefix("le ") {
+        Some(rest) => format!("du {rest}"),
+        None => format!("de {d}"),
+    }
+}
+
+/// « Nouvelle série », « Nouvel article », « Nouveau carnet ».
+pub fn new_label(label: &str) -> String {
+    let l = lower(label);
+    if is_feminine(label) {
+        format!("Nouvelle {l}")
+    } else if starts_with_vowel(label) {
+        format!("Nouvel {l}")
+    } else {
+        format!("Nouveau {l}")
+    }
+}
+
+/// « nouvelle série », for commit messages.
+pub fn new_label_lower(label: &str) -> String {
+    let n = new_label(label);
+    let mut c = n.chars();
+    match c.next() {
+        Some(f) => f.to_lowercase().chain(c).collect(),
+        None => n,
+    }
+}
+
+const MONTHS: [&str; 12] = [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre",
+];
+
+/// « 3 septembre 2026 » from a date starting with `AAAA-MM-JJ`; the raw
+/// text otherwise.
+pub fn human_date(raw: &str) -> String {
+    let prefix = raw.get(..10).unwrap_or(raw);
+    match chrono::NaiveDate::parse_from_str(prefix, "%Y-%m-%d") {
+        Ok(d) => {
+            use chrono::Datelike;
+            let day = if d.day() == 1 {
+                "1er".to_string()
+            } else {
+                d.day().to_string()
+            };
+            format!("{day} {} {}", MONTHS[d.month0() as usize], d.year())
+        }
+        Err(_) => raw.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn articles_and_adjectives() {
+        assert_eq!(definite("Série"), "la série");
+        assert_eq!(definite("Œuvre"), "l'œuvre");
+        assert_eq!(definite("Carnet"), "le carnet");
+        assert_eq!(of_definite("Série"), "de la série");
+        assert_eq!(of_definite("Carnet"), "du carnet");
+        assert_eq!(of_definite("Œuvre"), "de l'œuvre");
+        assert_eq!(new_label("Série"), "Nouvelle série");
+        assert_eq!(new_label("Page"), "Nouvelle page");
+        assert_eq!(new_label("Œuvre"), "Nouvelle œuvre");
+        assert_eq!(new_label("Carnet"), "Nouveau carnet");
+        assert_eq!(new_label("Album"), "Nouvel album");
+        assert_eq!(new_label_lower("Série"), "nouvelle série");
+        assert_eq!(lower("FAQ"), "FAQ");
+    }
+
+    #[test]
+    fn dates() {
+        assert_eq!(human_date("2026-09-03"), "3 septembre 2026");
+        assert_eq!(human_date("2026-08-01T10:00:00+02:00"), "1er août 2026");
+        assert_eq!(human_date("bientôt"), "bientôt");
+    }
+}

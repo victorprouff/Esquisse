@@ -177,7 +177,7 @@ textarea:focus-visible, select:focus-visible, a:focus-visible {
   text-decoration: none;
 }
 a.entry:hover .entry-title { text-decoration: underline; }
-.entry-title { font-weight: 600; flex: 1 1 12rem; }
+.entry-title { font-weight: 600; flex: 1 1 100%; }
 .entry-meta { color: var(--muted); font-size: 0.94rem; }
 .entry-note { flex-basis: 100%; color: var(--muted); font-size: 0.94rem; }
 .entry-disabled { opacity: 0.85; }

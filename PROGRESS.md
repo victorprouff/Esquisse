@@ -1,19 +1,19 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-12 (étape 1.7)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-12 (étape 1.2)
 
 ## État des étapes
 
 | Sous-étape | État | Commit |
 | --- | --- | --- |
 | 1.1 Squelette | fait | |
-| 1.2 Ligne de commande | fait (serve/check complétés en 1.3–1.8) | |
+| 1.2 Ligne de commande | fait | |
 | 1.3 Configuration | fait | |
 | 1.4 Dépôt | fait | |
 | 1.5 Contrat de thème | fait | |
 | 1.6 Index des contenus | fait | |
 | 1.7 Authentification | fait | |
-| 1.8 Interface : liste | à faire | |
+| 1.8 Interface : liste | fait | |
 | 2.1 Front matter sans perte | à faire | |
 | 2.2 Formulaire d'une entrée | à faire | |
 | 2.3 Enregistrer et publier | à faire | |
@@ -66,6 +66,13 @@ _(quoi, pourquoi, alternative écartée)_
 - **Horloge injectable** (1.7) : module `clock` (trait `Clock`, `ManualClock` pour les tests), utilisé par les sessions, le freinage et, en 2.5, les verrous d'édition.
 - **Dépendances `hmac` et `sha2`** (1.7) : signature des cookies et jetons CSRF (RustCrypto, déjà la famille d'`argon2`). `sha2` reste en 0.11.0 : 0.11.1 exige Rust 1.88, au-delà du `rust-version` déclaré.
 - **Icônes** (1.7) : `icon.svg` écrite à la main, `icon-192.png` et `icon-512.png` générées par un petit script (iOS n'accepte pas le SVG pour l'écran d'accueil). Le manifeste utilise des adresses relatives, valables quel que soit le chemin de base.
+
+- **Liens de l'accueil vers l'étape 2** (1.8) : les boutons « Nouvelle … » (`/new/<type>`) et les liens des entrées (`/edit/<type>/<slug>`, `/single/<id>`) sont posés dès l'étape 1 ; leurs pages arrivent en 2.2 à 2.6.
+- **Accord en genre des libellés** (1.8) : le contrat ne donne que « Série », « Page »… L'outil en déduit « Nouvelle série », « de la série », « l'œuvre » par une règle simple (dernier mot terminé par « e » = féminin ; voyelle = élision). Faux pour quelques mots (« article »), sans conséquence autre que de style. Une clé `gender` dans le contrat serait plus juste : à décider pour une version 2 du contrat.
+- **Rafraîchissement du clone** (1.8) : l'accueil (et, en étape 2, l'ouverture d'un formulaire) fait un `pull` au plus toutes les 30 s, sans attendre si une écriture est en cours, pour voir les changements faits ailleurs. Les écritures font toujours leur propre `pull` avant de modifier.
+- **Messages après redirection** (1.8) : code dans l'adresse (`?ok=saved`) traduit en message fixe ; aucun texte libre n'est relu depuis l'adresse (pas d'injection possible).
+- **`serve` démarre même si le contrat est invalide** (1.8) : l'erreur est journalisée au démarrage et l'interface l'explique ; le site peut être corrigé par un push sans redémarrer l'outil. Configuration invalide ou dépôt inaccessible, en revanche, empêchent le démarrage (message complet).
+- **Message « non modifiable »** (1.8) : reformulé pour un non-technicien (« l'en-tête de ce fichier est écrit en TOML… »), tout en restant précis pour un technicien.
 
 ## Points à valider par Victor
 

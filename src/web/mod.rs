@@ -4,6 +4,7 @@
 //! Pages are rendered on the server and work with plain HTML forms.
 
 mod assets;
+pub mod fr;
 mod login;
 mod pages;
 
@@ -44,7 +45,12 @@ struct Inner {
     /// Hash verified when the login is unknown, so that the response time
     /// does not reveal which logins exist.
     dummy_hash: String,
+    /// Last time the working copy was refreshed from the remote.
+    last_refresh: std::sync::Mutex<Option<std::time::SystemTime>>,
 }
+
+/// Minimum interval between two background refreshes of the working copy.
+pub const REFRESH_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
 
 impl AppState {
     /// Builds the state with the real clock.
@@ -65,6 +71,7 @@ impl AppState {
                 clock,
                 config,
                 dummy_hash,
+                last_refresh: std::sync::Mutex::new(None),
             }),
         }
     }
@@ -87,6 +94,36 @@ impl AppState {
 
     pub fn clock(&self) -> &Arc<dyn Clock> {
         &self.inner.clock
+    }
+
+    /// Fast-forwards the working copy from the remote, at most every
+    /// [`REFRESH_INTERVAL`], so that lists show changes made elsewhere.
+    /// Best effort: skipped if a write is in progress, errors are logged.
+    pub async fn refresh(&self) {
+        let repo = self.repo();
+        if !repo.has_remote() {
+            return;
+        }
+        let now = self.clock().now();
+        {
+            let mut last = self
+                .inner
+                .last_refresh
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if let Some(t) = *last {
+                if now.duration_since(t).unwrap_or_default() < REFRESH_INTERVAL {
+                    return;
+                }
+            }
+            *last = Some(now);
+        }
+        let Some(guard) = repo.try_lock() else {
+            return;
+        };
+        if let Err(e) = repo.pull(&guard).await {
+            tracing::warn!(error = %e, "mise à jour du dépôt impossible");
+        }
     }
 
     /// Base path of every route (`""` or `/edition`).

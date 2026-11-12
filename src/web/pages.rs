@@ -1,31 +1,160 @@
-//! Main pages.
+//! Main pages: health check and the list of contents.
+
+use std::collections::HashMap;
 
 use askama::Template;
 use axum::Extension;
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 
-use super::{AppState, PageCtx, Session, render};
+use super::{AppState, PageCtx, Session, error_page, fr, render};
+use crate::content::index::{date_key, list_entries, single_info};
+use crate::contract::{self, Contract};
 
 pub async fn health() -> &'static str {
     "ok"
+}
+
+/// Message shown after a redirect, chosen by a code in the query string
+/// (`?ok=saved`): no server-side flash storage.
+pub fn flash_message(code: &str) -> Option<&'static str> {
+    Some(match code {
+        "saved" => "Enregistré. Le site sera à jour dans une à deux minutes.",
+        "published" => "Publié. Le site sera à jour dans une à deux minutes.",
+        "draft" => "Brouillon enregistré. Il n'est pas visible sur le site.",
+        "deleted" => "Supprimé. Le site sera à jour dans une à deux minutes.",
+        "unchanged" => "Aucune modification.",
+        "cancelled" => "Modifications abandonnées.",
+        _ => return None,
+    })
+}
+
+pub struct EntryRow {
+    pub href: Option<String>,
+    pub title: String,
+    pub date: Option<String>,
+    pub draft: bool,
+    pub note: Option<String>,
+}
+
+pub struct TypeSection {
+    pub id: String,
+    pub label_plural: String,
+    pub new_label: String,
+    pub new_href: String,
+    pub count: usize,
+    pub entries: Vec<EntryRow>,
+    pub error: Option<String>,
+}
+
+pub struct SingleRow {
+    pub href: Option<String>,
+    pub label: String,
+    pub note: Option<String>,
 }
 
 #[derive(Template)]
 #[template(path = "index.html")]
 struct IndexPage {
     ctx: PageCtx,
+    flash: Option<&'static str>,
+    sections: Vec<TypeSection>,
+    singles: Vec<SingleRow>,
+    site_url: String,
+}
+
+/// Loads the contract, or renders the page explaining why it cannot be.
+pub fn load_contract(state: &AppState, session: &Session) -> Result<Contract, Box<Response>> {
+    contract::load(state.repo().dir())
+        .map(|l| l.contract)
+        .map_err(|e| {
+            tracing::error!(error = %e, "contrat de thème inutilisable");
+            Box::new(error_page(
+                state,
+                Some(session),
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Contrat d'édition invalide",
+                &format!(
+                    "Le thème du site ne peut pas être édité pour le moment. Détail pour la personne qui gère le site : {e}"
+                ),
+            ))
+        })
 }
 
 pub async fn index(
     State(state): State<AppState>,
     Extension(session): Extension<Session>,
+    Query(query): Query<HashMap<String, String>>,
 ) -> Response {
+    state.refresh().await;
+    let contract = match load_contract(&state, &session) {
+        Ok(c) => c,
+        Err(resp) => return *resp,
+    };
+    let site = state.repo().dir();
+
+    let sections = contract
+        .types
+        .iter()
+        .map(|ct| {
+            let (entries, error) = match list_entries(site, ct) {
+                Ok(list) => (list, None),
+                Err(e) => {
+                    tracing::error!(error = %e, "lecture d'un dossier de contenu impossible");
+                    (
+                        Vec::new(),
+                        Some(format!("Impossible de lire ce dossier : {e}")),
+                    )
+                }
+            };
+            TypeSection {
+                id: ct.id.clone(),
+                label_plural: ct.label_plural.clone(),
+                new_label: fr::new_label(&ct.label),
+                new_href: state.url(&format!("/new/{}", ct.id)),
+                count: entries.len(),
+                entries: entries
+                    .into_iter()
+                    .map(|e| EntryRow {
+                        href: e
+                            .editable()
+                            .then(|| state.url(&format!("/edit/{}/{}", ct.id, e.slug))),
+                        date: date_key(&e.date).map(fr::human_date),
+                        title: e.title,
+                        draft: e.draft,
+                        note: e.problem,
+                    })
+                    .collect(),
+                error,
+            }
+        })
+        .collect();
+
+    let singles = contract
+        .singles
+        .iter()
+        .map(|s| {
+            let info = single_info(site, s);
+            SingleRow {
+                href: info
+                    .problem
+                    .is_none()
+                    .then(|| state.url(&format!("/single/{}", s.id))),
+                label: s.label.clone(),
+                note: info.problem,
+            }
+        })
+        .collect();
+
     render(
         StatusCode::OK,
         &IndexPage {
             ctx: PageCtx::new(&state, Some(&session)),
+            flash: query.get("ok").and_then(|c| flash_message(c)),
+            sections,
+            singles,
+            site_url: state.config().site_public_url.clone(),
         },
     )
 }

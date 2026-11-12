@@ -48,11 +48,11 @@ pub fn edit_problem(format: FrontMatterFormat) -> Option<String> {
     match format {
         FrontMatterFormat::Yaml | FrontMatterFormat::None => None,
         FrontMatterFormat::Toml => Some(
-            "Front matter en TOML : non modifiable ici (Esquisse ne modifie que le YAML)."
+            "Non modifiable ici : l'en-tête de ce fichier est écrit en TOML, un format qu'Esquisse ne modifie pas (seul le YAML est pris en charge)."
                 .to_string(),
         ),
         FrontMatterFormat::Json => Some(
-            "Front matter en JSON : non modifiable ici (Esquisse ne modifie que le YAML)."
+            "Non modifiable ici : l'en-tête de ce fichier est écrit en JSON, un format qu'Esquisse ne modifie pas (seul le YAML est pris en charge)."
                 .to_string(),
         ),
     }
