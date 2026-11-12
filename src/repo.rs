@@ -378,6 +378,44 @@ impl Repo {
         Ok(())
     }
 
+    /// Number of local commits not yet on the remote-tracking branch
+    /// (left by a crash between commit and push).
+    pub async fn unpushed_count(&self) -> Result<usize, RepoError> {
+        if !self.has_remote {
+            return Ok(0);
+        }
+        let range = format!("{}..HEAD", self.tracking_ref());
+        let out = self.git(&["rev-list", "--count", &range]).await?;
+        Ok(out.trim().parse().unwrap_or(0))
+    }
+
+    /// Problems worth reporting at startup: uncommitted files, unpushed
+    /// commits. Nothing is modified.
+    pub async fn health_warnings(&self) -> Vec<String> {
+        let mut warnings = Vec::new();
+        match self.status().await {
+            Ok(lines) if !lines.is_empty() => {
+                let shown: Vec<&str> = lines.iter().take(10).map(String::as_str).collect();
+                warnings.push(format!(
+                    "le dépôt {} contient {} fichier(s) modifié(s) non enregistré(s) (reste d'un arrêt brutal ?) : {}",
+                    self.dir.display(),
+                    lines.len(),
+                    shown.join(", ")
+                ));
+            }
+            Ok(_) => {}
+            Err(e) => warnings.push(format!("état du dépôt illisible : {e}")),
+        }
+        match self.unpushed_count().await {
+            Ok(0) => {}
+            Ok(n) => warnings.push(format!(
+                "{n} commit(s) local(aux) non encore publié(s) : ils partiront avec le prochain enregistrement"
+            )),
+            Err(e) => warnings.push(format!("comparaison avec le dépôt distant impossible : {e}")),
+        }
+        warnings
+    }
+
     fn tracking_ref(&self) -> String {
         format!("refs/remotes/origin/{}", self.branch)
     }

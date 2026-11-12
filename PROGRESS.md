@@ -113,6 +113,9 @@ _(quoi, pourquoi, alternative écartée)_
 - **Message d'en-tête YAML invalide** : « l'en-tête YAML est invalide à la ligne 4 du fichier (détail technique : …) », numéro de ligne du **fichier** ; clé dupliquée → « l'en-tête YAML contient deux fois la même clé ».
 - **Test des journaux isolé** dans son propre binaire (`tests/logs.rs`) : `tracing` met en cache l'intérêt de chaque point de journalisation pour tout le processus, ce qui rend un abonné local au fil d'exécution peu fiable quand d'autres tests tournent en parallèle.
 
+- **Avertissements au démarrage** (`serve` et `check`) : fichiers modifiés non enregistrés dans le clone, ou commits locaux non publiés (traces d'un arrêt brutal entre l'écriture et le push). Rien n'est effacé automatiquement — par prudence, même si le clone de `DATA_DIR` est jetable. Un commit local resté là partira avec le prochain enregistrement.
+- **Nom affiché** : `<`, `>` et caractères de contrôle refusés dans `CMS_USERS` (Git les refuse dans `--author`).
+
 ## Points à valider par Victor
 
 1. **Retrait d'un commit local non poussé** (2.3) : quand un push échoue, Esquisse retire son propre commit local (`git reset --keep <commit d'avant>`) pour que le clone reste identique au site publié, puis rejoue la modification une fois. Aucun historique publié n'est touché, mais c'est techniquement une réécriture locale : à confirmer (l'alternative — garder le commit et fusionner — laisserait le clone bloqué en cas de conflit).

@@ -302,3 +302,27 @@ mod transactions {
         assert_eq!(site.remote_log().len(), 1);
     }
 }
+
+#[tokio::test]
+async fn startup_warnings_after_a_crash() {
+    let site = TestSite::new();
+    let dir = site.data_dir().join("repo");
+    let repo = Repo::clone_or_open(&dir, "main", &remote(&site))
+        .await
+        .unwrap();
+    assert!(repo.health_warnings().await.is_empty());
+    // A commit that never got pushed, and a file written but not committed.
+    let guard = repo.lock().await;
+    std::fs::write(dir.join("content/a.md"), "a\n").unwrap();
+    repo.add(&guard, &[Path::new("content/a.md")])
+        .await
+        .unwrap();
+    repo.commit(&guard, &author(), "a").await.unwrap();
+    std::fs::write(dir.join("content/b.md"), "b\n").unwrap();
+    drop(guard);
+    let warnings = repo.health_warnings().await;
+    assert_eq!(warnings.len(), 2, "{warnings:?}");
+    assert!(warnings[0].contains("content/b.md"));
+    assert!(warnings[1].starts_with("1 commit(s) local(aux)"));
+    assert_eq!(repo.unpushed_count().await.unwrap(), 1);
+}

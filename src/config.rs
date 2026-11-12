@@ -394,6 +394,15 @@ fn parse_users(raw: &str, errors: &mut Vec<String>) -> Vec<User> {
         if name.is_empty() {
             errors.push(format!("CMS_USERS, compte « {id} » : nom affiché vide"));
             ok = false;
+        } else if name
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '<' | '>'))
+        {
+            // Git refuses these in an author name.
+            errors.push(format!(
+                "CMS_USERS, compte « {id} » : le nom affiché ne doit contenir ni « < » ni « > »"
+            ));
+            ok = false;
         }
         if !is_plausible_email(email) {
             errors.push(format!(
@@ -624,6 +633,17 @@ mod tests {
         let ids: Vec<_> = config.users.iter().map(|u| u.id.as_str()).collect();
         assert_eq!(ids, ["michel", "victor", "anne"]);
         assert_eq!(config.users[0].hash.expose(), HASH);
+    }
+
+    #[test]
+    fn display_names_git_would_refuse() {
+        let mut env = base_env();
+        env.insert(
+            "CMS_USERS".into(),
+            format!("michel:{HASH}:Michel <Prouff>:m@example.fr"),
+        );
+        let err = load(&env).unwrap_err();
+        assert!(err.errors[0].contains("ni « < » ni « > »"), "{err}");
     }
 
     #[test]

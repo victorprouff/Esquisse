@@ -90,6 +90,9 @@ fn check(site: Option<PathBuf>) -> anyhow::Result<()> {
                 .block_on(Repo::from_config(&config))
                 .context("dépôt du site inaccessible")?;
             println!("Dépôt du site : {}", repo.dir().display());
+            for w in runtime.block_on(repo.health_warnings()) {
+                println!("Avertissement : {w}");
+            }
             repo.dir().to_path_buf()
         }
     };
@@ -122,6 +125,9 @@ fn serve() -> anyhow::Result<()> {
             .await
             .context("dépôt du site inaccessible")?;
         tracing::info!(dir = %repo.dir().display(), branch = repo.branch(), "dépôt prêt");
+        for w in repo.health_warnings().await {
+            tracing::warn!("{w}");
+        }
         // An invalid contract does not prevent starting: it can be fixed by a
         // push to the site repository, and the interface explains the problem.
         match contract::load(repo.dir()) {
