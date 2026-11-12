@@ -1,25 +1,25 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-12 (étape 2.6)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-12, fin de session (étapes 1 et 2 terminées)
 
 ## État des étapes
 
 | Sous-étape | État | Commit |
 | --- | --- | --- |
-| 1.1 Squelette | fait | |
-| 1.2 Ligne de commande | fait | |
-| 1.3 Configuration | fait | |
-| 1.4 Dépôt | fait | |
-| 1.5 Contrat de thème | fait | |
-| 1.6 Index des contenus | fait | |
-| 1.7 Authentification | fait | |
-| 1.8 Interface : liste | fait | |
-| 2.1 Front matter sans perte | fait | |
-| 2.2 Formulaire d'une entrée | fait | |
-| 2.3 Enregistrer et publier | fait | |
-| 2.4 Créer et supprimer | fait | |
-| 2.5 Verrou d'édition | fait | |
-| 2.6 Pages uniques | fait | |
+| 1.1 Squelette | fait | 77b87f8 |
+| 1.2 Ligne de commande | fait | 592b879 |
+| 1.3 Configuration | fait | f4016a8 |
+| 1.4 Dépôt | fait | 5342fdd |
+| 1.5 Contrat de thème | fait | 5b59a2c |
+| 1.6 Index des contenus | fait | c2313e6 |
+| 1.7 Authentification | fait | 3579c4a |
+| 1.8 Interface : liste | fait | 0b2ae4f |
+| 2.1 Front matter sans perte | fait | e84341f |
+| 2.2 Formulaire d'une entrée | fait | 49d290f, 4ca13c7 |
+| 2.3 Enregistrer et publier | fait | f709d71 |
+| 2.4 Créer et supprimer | fait | 197b13f |
+| 2.5 Verrou d'édition | fait | a5851b5 |
+| 2.6 Pages uniques | fait | 45cca5f |
 
 ## Décisions prises en autonomie
 
@@ -120,7 +120,55 @@ _(quoi, pourquoi, alternative écartée)_
 
 1. **Retrait d'un commit local non poussé** (2.3) : quand un push échoue, Esquisse retire son propre commit local (`git reset --keep <commit d'avant>`) pour que le clone reste identique au site publié, puis rejoue la modification une fois. Aucun historique publié n'est touché, mais c'est techniquement une réécriture locale : à confirmer (l'alternative — garder le commit et fusionner — laisserait le clone bloqué en cas de conflit).
 2. **Deux boutons pour une entrée publiée** (2.2) : le plan demande « Enregistrer » et « Publier les modifications » ; pour une entrée déjà publiée les deux mettent le site à jour. Garder un seul bouton serait plus clair pour Michel.
+3. **Contradiction `contrat-theme.md` / plan sur le fichier absent d'une page unique** (1.5) : traité comme un avertissement (voir Décisions). À trancher dans la spécification.
+4. **Adresse IP derrière le proxy** (1.7) : le freinage par IP fait confiance à la dernière valeur de `X-Forwarded-For`. Correct derrière Traefik ; à revoir si l'outil devait être exposé sans proxy (une option `CMS_TRUST_PROXY` serait alors utile).
+5. **Fuseau horaire** (2.4, 2.5) : la date du jour des nouvelles entrées et l'heure affichée des verrous suivent l'heure locale du serveur. Dans l'image Docker (étape 6), prévoir `TZ=Europe/Paris`.
+6. **Accord en genre des libellés** (1.8) : heuristique (« Nouvelle série », « Nouvel album »). Une clé facultative `gender` dans une version 2 du contrat la rendrait exacte.
+7. **Validation sur vrais téléphones** : vérifié seulement dans le navigateur intégré en largeur 375 px (connexion, liste, formulaire, enregistrement). Le cadrage demande un essai sur un vrai iPhone (Safari) et un vrai Android (Chrome).
 
 ## Résumé de fin de session
 
-_(ce qui marche, comment le tester à la main, ce qui reste)_
+### Ce qui marche
+
+Étapes 1 et 2 terminées, chacune avec ses tests ; **165 tests** passent (`cargo test`), `cargo fmt` et `cargo clippy --all-targets -- -D warnings` sont propres. Rien n'a été poussé ; tout est sur la branche `dev/etapes-1-2`.
+
+- **Ligne de commande** : `esquisse serve`, `hash-password` (deux saisies sans écho, ou une ligne sur l'entrée standard), `secret`, `check` (configuration + dépôt + contrat, toutes les erreurs d'un coup ; `check --site <dossier>` pour le contrat seul).
+- **Configuration** par variables d'environnement (+ variantes `_FILE`), erreurs toutes listées en français, secrets jamais affichés.
+- **Dépôt** : clone de `GIT_REPO` dans `DATA_DIR/repo` (ou `SITE_DIR` tel quel), appels au binaire `git` avec délai de 60 s, clé SSH ou jeton HTTPS (jamais écrit sur disque ni dans les journaux), mutex d'écriture vérifié à la compilation, jamais de `push --force`.
+- **Contrat de thème** : résolution, parseur et validation complète conformes à `contrat-theme.md` ; le contrat du site de test est valide.
+- **Connexion** : Argon2id, cookie signé `HttpOnly; Secure; SameSite=Strict` de 14 jours glissants, CSRF sur tout `POST`, freinage après 5 échecs, en-têtes de sécurité (CSP stricte).
+- **Liste** : séries, pages et pages uniques, brouillons, entrées non modifiables expliquées, pastille « Michel modifie ».
+- **Édition** : formulaires générés depuis le contrat (7 types de champs + texte Markdown), validation côté serveur, front matter modifié **ligne par ligne sans perte** (octet pour octet si rien ne change ; clés inconnues, commentaires, CRLF, absence de saut de ligne final conservés), enregistrement / publication (commit au nom de l'utilisateur, push, reprise si le distant a avancé, saisie jamais perdue), création avec slug, suppression confirmée, verrou d'édition de 15 min avec reprise, pages Accueil et À propos.
+- **Critère de l'étape 2** vérifié par `tests/e2e.rs`, compilation Hugo comprise (Hugo 0.169 présent sur la machine).
+- Vérification manuelle dans le navigateur intégré, en largeur téléphone (375 px) et en mode sombre : connexion, liste, formulaire, enregistrement (un commit, une ligne modifiée). Un débordement de la barre d'actions a été trouvé et corrigé.
+
+### Tester à la main
+
+```bash
+# 1. Une copie du site de test, en dépôt Git (sans remote : les commits restent locaux)
+cp -r tests/fixtures/site-photo /tmp/site-essai
+git -C /tmp/site-essai init -q -b main
+git -C /tmp/site-essai add -A
+git -C /tmp/site-essai -c user.name=Essai -c user.email=essai@example.fr commit -qm init
+
+# 2. Un compte et une clé
+cargo run -q -- hash-password            # taper deux fois un mot de passe, copier le hash
+cargo run -q -- secret                   # copier la clé
+
+# 3. Lancer (remplacer HASH et CLE ; mettre la valeur de CMS_USERS entre apostrophes à cause des $)
+export CMS_USERS='michel:HASH:Michel Prouff:michel@example.fr'
+export CMS_SECRET=CLE
+export CMS_PUBLIC_URL=http://localhost:8080/edition
+export SITE_DIR=/tmp/site-essai
+export SITE_PUBLIC_URL=https://photo.example.fr
+cargo run -- check
+cargo run -- serve
+```
+
+Puis ouvrir <http://localhost:8080/edition/>, se connecter avec `michel` et le mot de passe choisi, modifier une série, et regarder le résultat avec `git -C /tmp/site-essai log -p -1`. Pour tester le push, utiliser `GIT_REPO=/chemin/vers/un/depot.git` (dépôt nu local) avec `DATA_DIR=/tmp/esquisse-data` au lieu de `SITE_DIR`. Pour voir le verrou, se connecter avec un second compte dans une fenêtre de navigation privée.
+
+### Ce qui reste (hors périmètre de cette session)
+
+- Étape 3 (photos : envoi, réduction, EXIF, champ `photos`, migration du thème « galerie »), étape 4 (aperçu Hugo), étape 5 (éditeur Markdown, blocs Photo et Galerie), étape 6 (historique et annulation, image Docker, documentation d'installation). Pistes notées pour l'étape 3 : l'en-tête `X-CSRF-Token` est déjà accepté pour les envois en JavaScript ; `photos` et `cover` sont déjà réservés par le contrat et préservés par l'éditeur.
+- Les points de la section « Points à valider par Victor » ci-dessus.
+- Essais sur de vrais téléphones.
