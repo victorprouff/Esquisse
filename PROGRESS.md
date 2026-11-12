@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-12 (étape 1.5)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-12 (étape 1.6)
 
 ## État des étapes
 
@@ -11,7 +11,7 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 1.3 Configuration | fait | |
 | 1.4 Dépôt | fait | |
 | 1.5 Contrat de thème | fait | |
-| 1.6 Index des contenus | à faire | |
+| 1.6 Index des contenus | fait | |
 | 1.7 Authentification | à faire | |
 | 1.8 Interface : liste | à faire | |
 | 2.1 Front matter sans perte | à faire | |
@@ -53,6 +53,9 @@ _(quoi, pourquoi, alternative écartée)_
 - **`esquisse check --site <dossier>`** (1.5) : valide seulement le contrat d'un dossier, sans configuration — pratique pour l'auteur d'un thème. Sans option, `check` valide la configuration, ouvre (ou clone) le dépôt comme `serve`, puis valide le contrat.
 - **Dépendance `chrono`** (1.5) : validation des dates `AAAA-MM-JJ` (défauts du contrat, puis formulaires), date du jour, heure locale du verrou d'édition. Sans les fonctionnalités par défaut (seulement `clock` et `std`).
 - **Contrats invalides de test** (1.5) : `tests/contracts/*.toml`, chacun annoté de lignes `# attendu : …` que le test vérifie dans le message d'erreur.
+
+- **Index des contenus** (1.6) : les liens symboliques dans un dossier de type sont ignorés (ils pourraient mener hors du site) ; les entrées sans date sont listées en dernier (puis par titre) pour les tris par date ; le tri par titre ignore la casse et les accents. Une entrée au front matter YAML illisible est listée « non modifiable » avec la raison, jamais masquée. Les clés YAML dupliquées rendent l'entrée non modifiable (refus de `serde_yaml_ng`), ce qui évite d'écrire sur un fichier ambigu.
+- **Dépendance `unicode-normalization`** (1.6) : retrait des accents pour le tri et, en 2.4, pour les slugs. Crate de référence (Servo).
 
 ## Points à valider par Victor
 

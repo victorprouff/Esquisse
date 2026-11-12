@@ -7,5 +7,6 @@
 pub mod auth;
 pub mod cli;
 pub mod config;
+pub mod content;
 pub mod contract;
 pub mod repo;
