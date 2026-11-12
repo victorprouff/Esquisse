@@ -451,7 +451,7 @@ mod tests {
         p.retain(|(k, _)| k != "f.weight" && k != "f.tags");
         let changes = form.validate(&form.submitted(&p), "\n").unwrap();
         apply(&mut doc, &changes).unwrap();
-        assert!(!doc.as_str().contains("weight"));
+        assert!(!doc.as_str().contains("\nweight:"));
         assert!(!doc.as_str().contains("tags"));
         assert!(doc.as_str().contains("menus:\n  main:\n    weight: 3\n"));
     }
