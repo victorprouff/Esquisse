@@ -1,0 +1,5 @@
+//! Esquisse: a lightweight web editor that writes content into the Git
+//! repository of a Hugo site.
+//!
+//! The library holds all the logic; `main.rs` only parses the command line
+//! and delegates to [`cli`].

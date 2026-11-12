@@ -1,12 +1,12 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : —
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-12 (étape 1.1)
 
 ## État des étapes
 
 | Sous-étape | État | Commit |
 | --- | --- | --- |
-| 1.1 Squelette | à faire | |
+| 1.1 Squelette | fait | |
 | 1.2 Ligne de commande | à faire | |
 | 1.3 Configuration | à faire | |
 | 1.4 Dépôt | à faire | |
@@ -24,6 +24,10 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 ## Décisions prises en autonomie
 
 _(quoi, pourquoi, alternative écartée)_
+
+- **Édition Rust 2024** (1.1) : `cargo init` la propose par défaut avec Rust 1.99 ; CLAUDE.md demande « 2021 ou plus récente ». `rust-version = 1.85` (première version qui la prend en charge).
+- **`argon2` et `blake2` compilés en `opt-level = 3` même en debug** (1.1) : sans cela, chaque vérification de mot de passe prend plusieurs secondes dans les tests.
+- **Variable `CMS_LISTEN`** (1.1) : adresse d'écoute (défaut `0.0.0.0:8080`, le port du compose du cadrage). Non prévue par le cadrage, mais indispensable pour lancer plusieurs instances en local.
 
 ## Points à valider par Victor
 
