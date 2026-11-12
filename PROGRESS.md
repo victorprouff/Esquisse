@@ -107,6 +107,8 @@ _(quoi, pourquoi, alternative écartée)_
 - **Pages uniques** (2.6) : même formulaire, même enregistrement, même verrou que les entrées (type `Target` commun), sans création ni suppression. Commit : `Michel : modification de la page « À propos »`. Un fichier absent est signalé dans la liste et n'est pas éditable (pas de création implicite).
 - **Critère de l'étape 2** (2.6) : `tests/e2e.rs` — connexion par le formulaire, modification du titre de « Forêt de brume », vérification sur le dépôt distant nu : **un** commit, auteur « Michel Prouff », **seul** `content/series/foret-de-brume/index.md` modifié, **seule** la ligne `title`. Puis, si `hugo` est présent, clone du distant, compilation, et le nouveau titre figure dans `public/series/foret-de-brume/index.html` (≈ 25 s : Hugo traite les photos du site de test). Sans Hugo : message explicite, test réussi.
 
+- **Barre d'actions sur téléphone** (vérification manuelle) : en 375 px, trois boutons débordaient. La barre fixe du bas ne garde que « Enregistrer » et « Publier » ; « Annuler les modifications » (qui libère le verrou) passe sous le formulaire, à côté de « Supprimer… ».
+
 ## Points à valider par Victor
 
 1. **Retrait d'un commit local non poussé** (2.3) : quand un push échoue, Esquisse retire son propre commit local (`git reset --keep <commit d'avant>`) pour que le clone reste identique au site publié, puis rejoue la modification une fois. Aucun historique publié n'est touché, mais c'est techniquement une réécriture locale : à confirmer (l'alternative — garder le commit et fusionner — laisserait le clone bloqué en cas de conflit).

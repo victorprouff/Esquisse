@@ -16,7 +16,7 @@
   {% endif %}
 </div>
 {% endif %}
-<form method="post" action="{{ action }}" class="form">
+<form method="post" action="{{ action }}" class="form" id="edit-form">
   <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
   <input type="hidden" name="base" value="{{ base_hash }}">
   {% include "fields.html" %}
@@ -24,15 +24,15 @@
   <div class="actions">
     <button type="submit" name="action" value="save" class="button">Enregistrer</button>
     <button type="submit" name="action" value="publish" class="button button-primary">{% if draft %}Publier{% else %}Publier les modifications{% endif %}</button>
-    <button type="submit" name="action" value="cancel" class="button button-secondary" formnovalidate>Annuler</button>
   </div>
   {% endif %}
 </form>
-{% if let Some(href) = delete_href %}
 {% if !readonly %}
 <div class="secondary-actions">
+  <button type="submit" form="edit-form" name="action" value="cancel" class="button" formnovalidate>Annuler les modifications</button>
+  {% if let Some(href) = delete_href %}
   <a class="button button-danger" href="{{ href }}">Supprimer…</a>
+  {% endif %}
 </div>
-{% endif %}
 {% endif %}
 {% endblock %}
