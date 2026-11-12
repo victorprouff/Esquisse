@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-12 (étape 2.2)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-12 (étape 2.3)
 
 ## État des étapes
 
@@ -16,7 +16,7 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 1.8 Interface : liste | fait | |
 | 2.1 Front matter sans perte | fait | |
 | 2.2 Formulaire d'une entrée | fait | |
-| 2.3 Enregistrer et publier | à faire | |
+| 2.3 Enregistrer et publier | fait | |
 | 2.4 Créer et supprimer | à faire | |
 | 2.5 Verrou d'édition | à faire | |
 | 2.6 Pages uniques | à faire | |
@@ -86,7 +86,17 @@ _(quoi, pourquoi, alternative écartée)_
 - **Noms de champs** (2.2) : `f.<id>` (ex. `f.fediverse.tootId`), pour ne jamais entrer en collision avec `body`, `csrf`, `base` ou `action`.
 - **Empreinte du fichier** (2.2) : le formulaire porte un champ caché `base` = SHA-256 du fichier lu ; il sert en 2.3 à détecter une modification faite ailleurs entre l'ouverture et l'enregistrement.
 
+- **Transaction d'écriture** (2.3) : `Repo::transaction` prend le mutex, fait `pull`, appelle l'étape de modification (qui relit le fichier, vérifie l'empreinte, applique, écrit de façon atomique), puis `add`, `commit`, `push`. Push refusé (le distant a avancé) : le commit local est retiré (`reset --keep` vers le commit d'avant), on refait `pull` et on **rejoue l'étape une fois** sur le nouvel état — si un autre fichier a changé, l'enregistrement passe ; si c'est le même fichier, l'empreinte diffère et l'utilisateur voit « Le site a été modifié ailleurs entre-temps : rechargez la page », sa saisie réaffichée. Tout autre échec (réseau, Git) remet le clone dans l'état publié et réaffiche la saisie : le clone ne garde jamais de commit non poussé.
+- **Retrait d'un commit local non poussé** (2.3) : c'est la seule « réécriture » faite, sur un commit qui n'a jamais quitté le clone (jamais de `push --force`). Voir « Points à valider ».
+- **Publier = retirer `draft`** (2.3) : « Publier » retire la ligne `draft: true` plutôt que d'écrire `draft: false` (valeur par défaut de Hugo, front matter plus propre). Si l'entrée n'était pas en brouillon, « Publier les modifications » se comporte comme « Enregistrer ».
+- **Messages de commit** (2.3) : `Michel : modification de la série « Titre »`, `Michel : publication de la série « Titre »` (prénom = premier mot du nom affiché ; titre **après** modification). Auteur et committer = l'utilisateur connecté.
+- **Après enregistrement, retour à la liste** (2.3) avec le message adapté : « Brouillon enregistré. Il n'est pas visible sur le site. », « Enregistré. Le site sera à jour dans une à deux minutes. », « Publié. … », « Aucune modification. ».
+- **Messages d'erreur Git** (2.3) : les lignes `hint:` de Git sont retirées du résumé, et la classification (push refusé, etc.) se fait sur la sortie complète — défaut réel trouvé par le test de push concurrent.
+
 ## Points à valider par Victor
+
+1. **Retrait d'un commit local non poussé** (2.3) : quand un push échoue, Esquisse retire son propre commit local (`git reset --keep <commit d'avant>`) pour que le clone reste identique au site publié, puis rejoue la modification une fois. Aucun historique publié n'est touché, mais c'est techniquement une réécriture locale : à confirmer (l'alternative — garder le commit et fusionner — laisserait le clone bloqué en cas de conflit).
+2. **Deux boutons pour une entrée publiée** (2.2) : le plan demande « Enregistrer » et « Publier les modifications » ; pour une entrée déjà publiée les deux mettent le site à jour. Garder un seul bouton serait plus clair pour Michel.
 
 ## Résumé de fin de session
 

@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 use crate::content::index::{ENTRY_FILE, entry_dir};
 use crate::contract::{ContentType, Contract, Field, Single};
 
+use super::fr;
+
 #[derive(Debug, Clone)]
 pub enum Target {
     Entry { ct: ContentType, slug: String },
@@ -56,6 +58,14 @@ impl Target {
         match self {
             Target::Entry { ct, slug } => format!("/edit/{}/{slug}", ct.id),
             Target::Single { single } => format!("/single/{}", single.id),
+        }
+    }
+
+    /// « de la série « … » », « de la page « Accueil » », for commit messages.
+    pub fn describe_of(&self, title: &str) -> String {
+        match self {
+            Target::Entry { ct, .. } => format!("{} « {title} »", fr::of_definite(&ct.label)),
+            Target::Single { single } => format!("de la page « {} »", single.label),
         }
     }
 }

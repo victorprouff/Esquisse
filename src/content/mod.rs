@@ -4,6 +4,7 @@ pub mod document;
 pub mod form;
 pub mod index;
 pub mod text;
+pub mod write;
 pub mod yaml;
 
 pub use document::{Document, FrontMatterFormat};

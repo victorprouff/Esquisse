@@ -26,7 +26,13 @@ pub enum RepoError {
     #[error("la commande « git {command} » n'a pas répondu en {secs} secondes")]
     Timeout { command: String, secs: u64 },
     #[error("la commande « git {command} » a échoué : {summary}")]
-    Failed { command: String, summary: String },
+    Failed {
+        command: String,
+        /// Last meaningful lines of the error output (shown).
+        summary: String,
+        /// Whole error output, without secrets (used to classify errors).
+        detail: String,
+    },
     #[error(
         "le dépôt local et le dépôt distant ont divergé (des modifications ont été faites des deux côtés) ; rien n'a été perdu, mais une intervention technique est nécessaire"
     )]
@@ -348,10 +354,10 @@ impl Repo {
                 self.git(&["update-ref", &tracking, "HEAD"]).await?;
                 Ok(())
             }
-            Err(RepoError::Failed { summary, .. })
-                if summary.contains("rejected")
-                    || summary.contains("non-fast-forward")
-                    || summary.contains("fetch first") =>
+            Err(RepoError::Failed { detail, .. })
+                if detail.contains("[rejected]")
+                    || detail.contains("non-fast-forward")
+                    || detail.contains("fetch first") =>
             {
                 Err(RepoError::Rejected)
             }
@@ -459,10 +465,12 @@ impl Runner<'_> {
             Ok(String::from_utf8_lossy(&output.stdout).into_owned())
         } else {
             let summary = self.summarize(&output.stderr, &output.stdout);
+            let detail = self.scrub(&String::from_utf8_lossy(&output.stderr));
             tracing::debug!(command = %label, %summary, "échec d'une commande git");
             Err(RepoError::Failed {
                 command: label,
                 summary,
+                detail,
             })
         }
     }
@@ -481,6 +489,17 @@ impl Runner<'_> {
         String::new()
     }
 
+    /// Replaces every secret value by `***`.
+    fn scrub(&self, text: &str) -> String {
+        let mut out = text.to_string();
+        for secret in self.secrets {
+            if !secret.is_empty() {
+                out = out.replace(secret.as_str(), "***");
+            }
+        }
+        out
+    }
+
     /// Last meaningful lines of the error output, without secrets.
     fn summarize(&self, stderr: &[u8], stdout: &[u8]) -> String {
         let text = if stderr.iter().any(|b| !b.is_ascii_whitespace()) {
@@ -488,18 +507,14 @@ impl Runner<'_> {
         } else {
             String::from_utf8_lossy(stdout)
         };
+        // `hint:` lines are advice for humans at a terminal, not the error.
         let lines: Vec<&str> = text
             .lines()
             .map(str::trim)
-            .filter(|l| !l.is_empty())
+            .filter(|l| !l.is_empty() && !l.starts_with("hint:"))
             .collect();
         let start = lines.len().saturating_sub(4);
-        let mut summary = lines[start..].join(" / ");
-        for secret in self.secrets {
-            if !secret.is_empty() {
-                summary = summary.replace(secret.as_str(), "***");
-            }
-        }
+        let mut summary = self.scrub(&lines[start..].join(" / "));
         if summary.chars().count() > 500 {
             summary = summary.chars().take(500).collect::<String>() + "…";
         }
@@ -551,5 +566,169 @@ mod tests {
             .run(None, &["-c", "alias.slow=!sleep 2", "slow"])
             .await;
         assert!(matches!(res, Err(RepoError::Timeout { .. })), "{res:?}");
+    }
+}
+
+/// What a transaction step prepared: files to stage and the commit message.
+#[derive(Debug, Clone, Default)]
+pub struct Prepared {
+    /// Paths (relative to the working copy) written by the step.
+    pub add: Vec<PathBuf>,
+    /// Paths (relative) to remove with `git rm -r`.
+    pub remove: Vec<PathBuf>,
+    pub message: String,
+}
+
+/// Result of a transaction.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TxOutcome {
+    /// A commit was made and pushed.
+    Committed,
+    /// Nothing to commit.
+    Unchanged,
+}
+
+/// Errors of a transaction.
+#[derive(Debug, thiserror::Error)]
+pub enum TxError {
+    /// The content changed elsewhere in a way that prevents applying the
+    /// change (message shown to the user).
+    #[error("{0}")]
+    Conflict(String),
+    /// The change itself is invalid (message shown to the user).
+    #[error("{0}")]
+    Invalid(String),
+    #[error(transparent)]
+    Repo(#[from] RepoError),
+}
+
+/// Message shown when the remote moved and the change cannot be re-applied.
+pub const CONFLICT_MESSAGE: &str = "Le site a été modifié ailleurs entre-temps : rechargez la page. Votre saisie est conservée ci-dessous.";
+
+impl Repo {
+    /// Runs a write transaction under the write lock:
+    /// pull, apply the change (`step` writes files and returns what to
+    /// commit, or `None` if there is nothing to do), stage, commit, push.
+    ///
+    /// If the push is refused because the remote moved, the local commit is
+    /// dropped, the working copy fast-forwarded, and `step` is run once more
+    /// on the new state ("re-apply if possible"). On any failure the working
+    /// copy is put back to the published state: nothing half-done remains.
+    pub async fn transaction<F>(&self, author: &Author, mut step: F) -> Result<TxOutcome, TxError>
+    where
+        F: FnMut(&Path) -> Result<Option<Prepared>, TxError>,
+    {
+        let guard = self.lock().await;
+        self.pull(&guard).await?;
+        for attempt in 0..2 {
+            let before = self.head().await?;
+            let Some(prepared) = step(&self.dir)? else {
+                return Ok(TxOutcome::Unchanged);
+            };
+            match self.commit_prepared(&guard, author, &prepared).await {
+                Ok(false) => {
+                    self.restore(&guard, &before, &prepared).await;
+                    return Ok(TxOutcome::Unchanged);
+                }
+                Ok(true) => {}
+                Err(e) => {
+                    self.restore(&guard, &before, &prepared).await;
+                    return Err(e.into());
+                }
+            }
+            match self.push(&guard).await {
+                Ok(()) => return Ok(TxOutcome::Committed),
+                Err(RepoError::Rejected) => {
+                    tracing::warn!(attempt, "envoi refusé : le dépôt distant a avancé");
+                    self.restore(&guard, &before, &prepared).await;
+                    if attempt == 0 {
+                        self.pull(&guard).await?;
+                        continue;
+                    }
+                    return Err(TxError::Conflict(CONFLICT_MESSAGE.to_string()));
+                }
+                Err(e) => {
+                    self.restore(&guard, &before, &prepared).await;
+                    return Err(e.into());
+                }
+            }
+        }
+        Err(TxError::Conflict(CONFLICT_MESSAGE.to_string()))
+    }
+
+    async fn commit_prepared(
+        &self,
+        guard: &WriteGuard<'_>,
+        author: &Author,
+        prepared: &Prepared,
+    ) -> Result<bool, RepoError> {
+        for path in &prepared.remove {
+            self.rm(guard, path).await?;
+        }
+        if !prepared.add.is_empty() {
+            let paths: Vec<&Path> = prepared.add.iter().map(PathBuf::as_path).collect();
+            self.add(guard, &paths).await?;
+        }
+        self.commit(guard, author, &prepared.message).await
+    }
+
+    /// Puts the working copy back to `before` for the paths a step touched:
+    /// drops a local commit, restores tracked files, deletes new ones.
+    async fn restore(&self, guard: &WriteGuard<'_>, before: &str, prepared: &Prepared) {
+        if let Ok(head) = self.head().await {
+            if head != before {
+                if let Err(e) = self.reset_keep(guard, before).await {
+                    tracing::error!(error = %e, "impossible d'annuler le commit local");
+                }
+            }
+        }
+        for path in prepared.add.iter().chain(&prepared.remove) {
+            let p = path.to_string_lossy().to_string();
+            let tracked = self
+                .git(&["ls-files", "--error-unmatch", "--", &p])
+                .await
+                .is_ok()
+                || self
+                    .git(&["cat-file", "-e", &format!("HEAD:{p}")])
+                    .await
+                    .is_ok();
+            if tracked {
+                if let Err(e) = self
+                    .git(&[
+                        "restore",
+                        "--source=HEAD",
+                        "--staged",
+                        "--worktree",
+                        "--",
+                        &p,
+                    ])
+                    .await
+                {
+                    tracing::error!(path = %p, error = %e, "restauration impossible");
+                }
+            } else {
+                let _ = self
+                    .git(&[
+                        "rm",
+                        "-r",
+                        "--cached",
+                        "--quiet",
+                        "--ignore-unmatch",
+                        "--",
+                        &p,
+                    ])
+                    .await;
+                let full = self.dir.join(path);
+                let _ = if full.is_dir() {
+                    std::fs::remove_dir_all(&full)
+                } else {
+                    std::fs::remove_file(&full)
+                };
+                // Remove the entry folder if it is now empty.
+                if let Some(parent) = full.parent() {
+                    let _ = std::fs::remove_dir(parent);
+                }
+            }
+        }
     }
 }

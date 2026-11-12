@@ -12,7 +12,9 @@ use super::pages::load_contract;
 use super::target::Target;
 use super::{AppState, PageCtx, Session, error_page, render};
 use crate::content::Document;
-use crate::content::form::{EntryForm, FieldErrors, FormValues, fingerprint};
+use crate::content::form::{EntryForm, FieldErrors, FormValues, apply, fingerprint};
+use crate::content::write::write_atomic;
+use crate::repo::{Author, CONFLICT_MESSAGE, Prepared, TxError, TxOutcome};
 
 #[derive(Template)]
 #[template(path = "edit.html")]
@@ -251,23 +253,145 @@ async fn submit(
             );
             render(StatusCode::UNPROCESSABLE_ENTITY, &page)
         }
-        Ok(_changes) => {
-            // Saving and publishing: step 2.3.
-            let page = edit_page(
+        Ok(_) => {
+            save(
                 state,
                 session,
                 target,
-                &loaded,
-                PageState {
-                    values: &values,
-                    errors: &FieldErrors::new(),
-                    base_hash,
-                    notice: Some("Formulaire valide.".to_string()),
-                    error: None,
-                    readonly: false,
-                },
-            );
-            render(StatusCode::OK, &page)
+                &pairs,
+                base_hash,
+                action == "publish",
+            )
+            .await
         }
     }
+}
+
+/// Writes, commits and pushes a validated submission.
+async fn save(
+    state: &AppState,
+    session: &Session,
+    target: &Target,
+    pairs: &[(String, String)],
+    base_hash: String,
+    publish: bool,
+) -> Response {
+    let author = Author {
+        name: session.user.name.clone(),
+        email: session.user.email.clone(),
+    };
+    let rel = target.rel_path();
+    let fields = target.fields().to_vec();
+    let has_body = target.has_body();
+    let short = session.user.short_name().to_string();
+    let mut still_draft = false;
+
+    let result = state
+        .repo()
+        .transaction(&author, |dir| {
+            let path = dir.join(&rel);
+            let raw = std::fs::read_to_string(&path).map_err(|_| {
+                TxError::Conflict(
+                    "Ce contenu a été supprimé ou déplacé ailleurs entre-temps. Votre saisie est conservée ci-dessous.".to_string(),
+                )
+            })?;
+            if fingerprint(&raw) != base_hash {
+                return Err(TxError::Conflict(CONFLICT_MESSAGE.to_string()));
+            }
+            let mut doc = Document::parse(raw.clone()).map_err(|e| TxError::Invalid(e.to_string()))?;
+            let form = EntryForm::new(&fields, has_body, &doc);
+            let values = form.submitted(pairs);
+            let changes = form
+                .validate(&values, doc.line_ending())
+                .map_err(|_| TxError::Invalid("Certains champs sont à corriger.".to_string()))?;
+            let invalid = |e: crate::content::ContentError| {
+                TxError::Invalid(format!("Enregistrement impossible : {e}."))
+            };
+            apply(&mut doc, &changes).map_err(invalid)?;
+            let was_draft = doc.summary().draft;
+            if publish && was_draft {
+                // Hugo's default is "not a draft": the key is removed rather
+                // than set to false.
+                doc.remove(&["draft"]).map_err(invalid)?;
+            }
+            still_draft = doc.summary().draft;
+            if doc.as_str() == raw {
+                return Ok(None);
+            }
+            write_atomic(&path, doc.as_str()).map_err(invalid)?;
+            let what = if publish && was_draft {
+                "publication"
+            } else {
+                "modification"
+            };
+            let title = title_of(&doc, target);
+            Ok(Some(Prepared {
+                add: vec![rel.clone()],
+                remove: Vec::new(),
+                message: format!("{short} : {what} {}", target.describe_of(&title)),
+            }))
+        })
+        .await;
+
+    match result {
+        Ok(TxOutcome::Unchanged) => Redirect::to(&state.url("/?ok=unchanged")).into_response(),
+        Ok(TxOutcome::Committed) => {
+            tracing::info!(user = %session.user.id, target = %target.path(), publish, "contenu enregistré");
+            let code = if publish {
+                "published"
+            } else if still_draft {
+                "draft"
+            } else {
+                "saved"
+            };
+            Redirect::to(&state.url(&format!("/?ok={code}"))).into_response()
+        }
+        Err(e) => {
+            let (status, message) = match &e {
+                TxError::Conflict(m) => (StatusCode::CONFLICT, m.clone()),
+                TxError::Invalid(m) => (StatusCode::UNPROCESSABLE_ENTITY, m.clone()),
+                TxError::Repo(err) => {
+                    tracing::error!(error = %err, target = %target.path(), "échec de l'enregistrement");
+                    (
+                        StatusCode::BAD_GATEWAY,
+                        format!(
+                            "L'enregistrement a échoué ({err}). Rien n'a été publié ; votre saisie est conservée ci-dessous. Réessayez dans un instant."
+                        ),
+                    )
+                }
+            };
+            redisplay(state, session, target, pairs, status, message)
+        }
+    }
+}
+
+/// Shows the form again with the submitted values and an error message.
+fn redisplay(
+    state: &AppState,
+    session: &Session,
+    target: &Target,
+    pairs: &[(String, String)],
+    status: StatusCode,
+    message: String,
+) -> Response {
+    let loaded = match load(state, target) {
+        Ok(l) => l,
+        Err(msg) => return cannot_edit(state, session, &format!("{message} {msg}")),
+    };
+    let values = loaded.form.submitted(pairs);
+    let page = edit_page(
+        state,
+        session,
+        target,
+        &loaded,
+        PageState {
+            values: &values,
+            errors: &FieldErrors::new(),
+            base_hash: field(pairs, "base").to_string(),
+            notice: None,
+            error: Some(message),
+            readonly: false,
+        },
+    );
+    render(status, &page)
 }

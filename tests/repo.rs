@@ -207,3 +207,98 @@ async fn local_repository_without_remote() {
     assert!(repo.commit(&guard, &author(), "x").await.unwrap());
     repo.push(&guard).await.unwrap();
 }
+
+mod transactions {
+    use super::*;
+    use esquisse::repo::{Prepared, TxError, TxOutcome};
+    use std::path::PathBuf;
+
+    fn step_writing(dir: &Path, file: &str, content: &str) -> Prepared {
+        std::fs::write(dir.join(file), content).unwrap();
+        Prepared {
+            add: vec![PathBuf::from(file)],
+            remove: Vec::new(),
+            message: format!("écrit {file}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn push_refused_once_is_reapplied() {
+        let site = TestSite::new();
+        let dir = site.data_dir().join("repo");
+        let repo = Repo::clone_or_open(&dir, "main", &remote(&site))
+            .await
+            .unwrap();
+        let mut calls = 0;
+        let outcome = repo
+            .transaction(&author(), |d| {
+                calls += 1;
+                if calls == 1 {
+                    // A concurrent push lands between our pull and our push.
+                    site.commit_elsewhere("content/concurrent.md", "x\n", "concurrent");
+                }
+                Ok(Some(step_writing(d, "content/a.md", "a\n")))
+            })
+            .await
+            .unwrap();
+        assert_eq!(outcome, TxOutcome::Committed);
+        assert_eq!(calls, 2);
+        let log = site.remote_log();
+        assert_eq!(
+            log[0],
+            "Michel Prouff <michel@example.fr>|écrit content/a.md"
+        );
+        assert_eq!(log[1], "Test <test@example.fr>|concurrent");
+        assert!(dir.join("content/concurrent.md").is_file());
+        assert!(repo.status().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn push_refused_twice_is_a_conflict_without_residue() {
+        let site = TestSite::new();
+        let dir = site.data_dir().join("repo");
+        let repo = Repo::clone_or_open(&dir, "main", &remote(&site))
+            .await
+            .unwrap();
+        let mut calls = 0;
+        let err = repo
+            .transaction(&author(), |d| {
+                calls += 1;
+                site.commit_elsewhere(&format!("content/c{calls}.md"), "x\n", "concurrent");
+                Ok(Some(step_writing(d, "content/nouveau.md", "a\n")))
+            })
+            .await
+            .unwrap_err();
+        assert!(matches!(err, TxError::Conflict(_)), "{err}");
+        assert!(err.to_string().contains("modifié ailleurs"));
+        assert!(!dir.join("content/nouveau.md").exists());
+        assert!(repo.status().await.unwrap().is_empty());
+        assert!(site.remote_log().iter().all(|l| !l.contains("nouveau")));
+    }
+
+    #[tokio::test]
+    async fn failed_step_and_unchanged_step() {
+        let site = TestSite::new();
+        let dir = site.data_dir().join("repo");
+        let repo = Repo::clone_or_open(&dir, "main", &remote(&site))
+            .await
+            .unwrap();
+        let out = repo.transaction(&author(), |_| Ok(None)).await.unwrap();
+        assert_eq!(out, TxOutcome::Unchanged);
+        // A step that writes identical content: nothing to commit.
+        let original = std::fs::read_to_string(dir.join("hugo.toml")).unwrap();
+        let out = repo
+            .transaction(&author(), |d| {
+                Ok(Some(step_writing(d, "hugo.toml", &original)))
+            })
+            .await
+            .unwrap();
+        assert_eq!(out, TxOutcome::Unchanged);
+        let err = repo
+            .transaction(&author(), |_| Err(TxError::Invalid("non".into())))
+            .await
+            .unwrap_err();
+        assert_eq!(err.to_string(), "non");
+        assert_eq!(site.remote_log().len(), 1);
+    }
+}
