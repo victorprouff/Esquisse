@@ -137,6 +137,7 @@ fn display_default(v: &crate::content::document::YamlValue) -> String {
         YamlValue::Bool(true) => "on".to_string(),
         YamlValue::Bool(false) => String::new(),
         YamlValue::List(items) => items.join("\n"),
+        YamlValue::Records(_) => String::new(),
     }
 }
 

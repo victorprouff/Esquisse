@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-12, fin de session (étapes 1 et 2 terminées)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-13 (étape 3.1)
 
 ## État des étapes
 
@@ -20,6 +20,13 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 2.4 Créer et supprimer | fait | 197b13f |
 | 2.5 Verrou d'édition | fait | a5851b5 |
 | 2.6 Pages uniques | fait | 45cca5f |
+| 3.1 Champ `photos` sans perte | fait | |
+| 3.2 Traitement d'une image | à faire | |
+| 3.3 Envoi et fichiers en attente | à faire | |
+| 3.4 Gestionnaire de photos | à faire | |
+| 3.5 Date depuis les EXIF | à faire | |
+| 3.6 Migration du thème « galerie » | à faire | |
+| 3.7 HEIC | à faire | |
 
 ## Décisions prises en autonomie
 
@@ -115,6 +122,12 @@ _(quoi, pourquoi, alternative écartée)_
 
 - **Avertissements au démarrage** (`serve` et `check`) : fichiers modifiés non enregistrés dans le clone, ou commits locaux non publiés (traces d'un arrêt brutal entre l'écriture et le push). Rien n'est effacé automatiquement — par prudence, même si le clone de `DATA_DIR` est jetable. Un commit local resté là partira avec le prochain enregistrement.
 - **Nom affiché** : `<`, `>` et caractères de contrôle refusés dans `CMS_USERS` (Git les refuse dans `--author`).
+
+### Étape 3
+
+- **Écriture de `photos`** (3.1) : nouvelle variante `YamlValue::Records` (liste de tables en style bloc). Les valeurs simples sont écrites sans guillemets quand c'est sans ambiguïté (`src: DSCF1262.jpeg`, `title: Face à face`), entre guillemets sinon ; les clés non gérées d'une photo (`alt`…) sont gardées, leur valeur réécrite en style « en ligne » si elle est complexe (seule réécriture : le bloc `photos` ne contient normalement que des valeurs simples).
+- **`cover`** (3.1) : écrite seulement quand l'utilisateur choisit une couverture ; « aucune couverture choisie » retire la clé (le thème prend alors la première photo). Écart avec le plan, qui retirait aussi `cover` quand elle désigne la première photo : cela aurait effacé des `cover` écrites à la main (ex. `foret-de-brume`) sans action de l'utilisateur.
+- **`src` d'une photo** (3.1) : un nom de fichier simple (pas de `/`, pas de `..`, pas de fichier caché), sinon la liste est jugée invalide et le gestionnaire passe en lecture seule.
 
 ## Points à valider par Victor
 

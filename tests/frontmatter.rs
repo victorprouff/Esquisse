@@ -66,6 +66,7 @@ fn expected(v: &YamlValue) -> Value {
         YamlValue::List(items) => {
             Value::Sequence(items.iter().cloned().map(Value::String).collect())
         }
+        other => other.to_value(),
     }
 }
 

@@ -24,6 +24,9 @@ pub enum YamlValue {
     Bool(bool),
     /// List of strings, written in flow style (`["a", "b"]`).
     List(Vec<String>),
+    /// List of tables, written in block style (the `photos` field):
+    /// each record is an ordered list of (key, value).
+    Records(Vec<Vec<(String, serde_yaml_ng::Value)>>),
 }
 
 impl YamlValue {
@@ -37,7 +40,57 @@ impl YamlValue {
             YamlValue::List(items) => {
                 Value::Sequence(items.iter().cloned().map(Value::String).collect())
             }
+            YamlValue::Records(records) => Value::Sequence(
+                records
+                    .iter()
+                    .map(|r| {
+                        Value::Mapping(
+                            r.iter()
+                                .map(|(k, v)| (Value::String(k.clone()), v.clone()))
+                                .collect(),
+                        )
+                    })
+                    .collect(),
+            ),
         }
+    }
+}
+
+/// Inline (flow) rendering of any value, for keys of a record that Esquisse
+/// does not manage (e.g. `alt` added by hand to a photo). JSON-like flow
+/// syntax is valid YAML.
+fn render_flow(v: &serde_yaml_ng::Value) -> Result<String, ContentError> {
+    use serde_yaml_ng::Value;
+    Ok(match v {
+        Value::Null => "null".to_string(),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(n) => n.to_string(),
+        Value::String(s) => quote(s),
+        Value::Sequence(items) => {
+            let inner: Result<Vec<String>, _> = items.iter().map(render_flow).collect();
+            format!("[{}]", inner?.join(", "))
+        }
+        Value::Mapping(m) => {
+            let mut parts = Vec::new();
+            for (k, v) in m {
+                parts.push(format!("{}: {}", render_flow(k)?, render_flow(v)?));
+            }
+            format!("{{{}}}", parts.join(", "))
+        }
+        Value::Tagged(_) => {
+            return Err(unsupported(
+                "une valeur étiquetée (!tag) ne peut pas être réécrite".to_string(),
+            ));
+        }
+    })
+}
+
+/// Scalar inside a record: plain when unambiguous (`src: DSCF1262.jpeg`),
+/// otherwise quoted or flow.
+fn render_record_value(v: &serde_yaml_ng::Value) -> Result<String, ContentError> {
+    match v {
+        serde_yaml_ng::Value::String(s) if plain_safe(s) => Ok(s.clone()),
+        other => render_flow(other),
     }
 }
 
@@ -348,7 +401,34 @@ fn render(key: &str, value: &YamlValue, indent: usize, eol: &str, keep_plain: bo
             let inner: Vec<String> = items.iter().map(|s| quote(s)).collect();
             vec![format!("{pad}{k}: [{}]{eol}", inner.join(", "))]
         }
+        YamlValue::Records(records) => {
+            let mut lines = vec![format!("{pad}{k}:{eol}")];
+            for record in records {
+                for (i, (key, value)) in record.iter().enumerate() {
+                    let lead = if i == 0 { "- " } else { "  " };
+                    // Invariant checked by `set` beforehand (see `check_records`).
+                    let v = render_record_value(value).unwrap_or_else(|_| "null".to_string());
+                    lines.push(format!("{pad}  {lead}{}: {v}{eol}", render_key(key)));
+                }
+                if record.is_empty() {
+                    lines.push(format!("{pad}  - {{}}{eol}"));
+                }
+            }
+            lines
+        }
     }
+}
+
+/// Fails early if a record holds a value that cannot be written.
+fn check_records(value: &YamlValue) -> Result<(), ContentError> {
+    if let YamlValue::Records(records) = value {
+        for r in records {
+            for (_, v) in r {
+                render_record_value(v)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Renders a chain of parents ending with `key: value`.
@@ -366,6 +446,7 @@ fn render_chain(path: &[&str], value: &YamlValue, indent: usize, eol: &str) -> V
 
 /// Sets `path` to `value` in front matter text.
 pub fn set(fm: &str, path: &[&str], value: &YamlValue, eol: &str) -> Result<String, ContentError> {
+    check_records(value)?;
     let mut lines: Vec<&str> = fm.split_inclusive('\n').collect();
     let mut owned: Vec<String> = Vec::new();
     let (start, end, new_lines) = locate_for_set(&lines, 0..lines.len(), 0, path, value, eol)?;
