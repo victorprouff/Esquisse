@@ -29,8 +29,11 @@ async fn form_is_generated_from_the_contract() {
     // Body textarea, with the newline that protects a leading blank line.
     assert!(body.contains("class=\"body-text\" rows=\"14\">\nTrois matins d'affût"));
     // Published entry: both actions, and a cancel button.
-    assert!(body.contains(">Enregistrer</button>"));
-    assert!(body.contains(">Publier les modifications</button>"));
+    // Published entry: a single action, which updates the site.
+    assert!(!body.contains(">Enregistrer</button>"));
+    assert!(body.contains(
+        "value=\"save\" class=\"button button-primary\">Publier les modifications</button>"
+    ));
     assert!(body.contains("value=\"cancel\""));
     assert!(body.contains("name=\"base\" value=\""));
     assert!(body.contains("href=\"/edition/delete/serie/renards-a-l-aube\""));

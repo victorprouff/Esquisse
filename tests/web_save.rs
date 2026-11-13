@@ -179,6 +179,7 @@ async fn drafts_stay_drafts_until_published() {
     let path = "/edition/edit/serie/printemps";
     let page = app.get(path).await;
     assert!(page.body.contains(">Publier</button>"));
+    assert!(page.body.contains(">Enregistrer</button>"));
     assert!(page.body.contains("badge-draft"));
 
     let mut fields = form_fields(&mut app, path).await;

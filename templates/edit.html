@@ -22,8 +22,13 @@
   {% include "fields.html" %}
   {% if !readonly %}
   <div class="actions">
+    {% if draft %}
     <button type="submit" name="action" value="save" class="button">Enregistrer</button>
-    <button type="submit" name="action" value="publish" class="button button-primary">{% if draft %}Publier{% else %}Publier les modifications{% endif %}</button>
+    <button type="submit" name="action" value="publish" class="button button-primary">Publier</button>
+    {% else %}
+    {# Already published: saving updates the site, a second button would do the same. #}
+    <button type="submit" name="action" value="save" class="button button-primary">Publier les modifications</button>
+    {% endif %}
   </div>
   {% endif %}
 </form>

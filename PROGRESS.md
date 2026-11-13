@@ -118,13 +118,15 @@ _(quoi, pourquoi, alternative écartée)_
 
 ## Points à valider par Victor
 
-1. **Retrait d'un commit local non poussé** (2.3) : quand un push échoue, Esquisse retire son propre commit local (`git reset --keep <commit d'avant>`) pour que le clone reste identique au site publié, puis rejoue la modification une fois. Aucun historique publié n'est touché, mais c'est techniquement une réécriture locale : à confirmer (l'alternative — garder le commit et fusionner — laisserait le clone bloqué en cas de conflit).
-2. **Deux boutons pour une entrée publiée** (2.2) : le plan demande « Enregistrer » et « Publier les modifications » ; pour une entrée déjà publiée les deux mettent le site à jour. Garder un seul bouton serait plus clair pour Michel.
-3. **Contradiction `contrat-theme.md` / plan sur le fichier absent d'une page unique** (1.5) : traité comme un avertissement (voir Décisions). À trancher dans la spécification.
-4. **Adresse IP derrière le proxy** (1.7) : le freinage par IP fait confiance à la dernière valeur de `X-Forwarded-For`. Correct derrière Traefik ; à revoir si l'outil devait être exposé sans proxy (une option `CMS_TRUST_PROXY` serait alors utile).
-5. **Fuseau horaire** (2.4, 2.5) : la date du jour des nouvelles entrées et l'heure affichée des verrous suivent l'heure locale du serveur. Dans l'image Docker (étape 6), prévoir `TZ=Europe/Paris`.
-6. **Accord en genre des libellés** (1.8) : heuristique (« Nouvelle série », « Nouvel album »). Une clé facultative `gender` dans une version 2 du contrat la rendrait exacte.
-7. **Validation sur vrais téléphones** : vérifié seulement dans le navigateur intégré en largeur 375 px (connexion, liste, formulaire, enregistrement). Le cadrage demande un essai sur un vrai iPhone (Safari) et un vrai Android (Chrome).
+Réponses de Victor (13 novembre 2026) :
+
+1. **Retrait d'un commit local non poussé** (2.3) : **validé**.
+2. **Deux boutons pour une entrée publiée** (2.2) : **un seul bouton** demandé. Fait : brouillon → « Enregistrer » + « Publier » ; entrée publiée → « Publier les modifications » seul.
+3. **Page unique dont le fichier est absent** (1.5) : expliqué à Victor, en attente de sa décision. `contrat-theme.md` en fait une erreur bloquante, le plan prévoit d'afficher sa « présence » ; choix actuel : avertissement (`check` le signale, la liste affiche « Le fichier de cette page n'existe pas », pas de création automatique).
+4. **Adresse IP derrière le proxy** (1.7) : sans souci pour l'infrastructure de Victor (tout derrière Traefik) ; **documenté** dans le README (« Notes de déploiement ») pour les usages futurs en open source.
+5. **Fuseau horaire** (2.4, 2.5) : noté ; `TZ=Europe/Paris` documenté dans le README, à reprendre dans l'image Docker (étape 6).
+6. **Accord en genre des libellés** (1.8) : expliqué à Victor, en attente de sa décision (garder l'heuristique, ou ajouter une clé facultative `gender` au contrat).
+7. **Validation sur vrais téléphones** : d'accord, à faire.
 
 ## Résumé de fin de session
 
@@ -170,5 +172,5 @@ Puis ouvrir <http://localhost:8080/edition/>, se connecter avec `michel` et le m
 ### Ce qui reste (hors périmètre de cette session)
 
 - Étape 3 (photos : envoi, réduction, EXIF, champ `photos`, migration du thème « galerie »), étape 4 (aperçu Hugo), étape 5 (éditeur Markdown, blocs Photo et Galerie), étape 6 (historique et annulation, image Docker, documentation d'installation). Pistes notées pour l'étape 3 : l'en-tête `X-CSRF-Token` est déjà accepté pour les envois en JavaScript ; `photos` et `cover` sont déjà réservés par le contrat et préservés par l'éditeur.
-- Les points de la section « Points à valider par Victor » ci-dessus.
+- Les points 3 et 6 de la section « Points à valider par Victor » ci-dessus.
 - Essais sur de vrais téléphones.
