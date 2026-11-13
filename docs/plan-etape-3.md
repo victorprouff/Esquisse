@@ -7,7 +7,7 @@ Même méthode que les étapes 1 et 2 : chaque sous-étape = tests d'abord, puis
 Décisions déjà prises par Victor (13 novembre 2026) :
 
 - **Réduction sur le serveur** : le téléphone envoie l'original ; Esquisse décode, réduit, nettoie les EXIF. Plus de données mobiles, mais EXIF intacts et HEIC lisible partout.
-- **HEIC dès cette étape**, via `libheif` (seule dépendance C autorisée). Victor installe `libheif-dev` et `libheif-plugin-libde265` ; les tests HEIC sont ignorés proprement (message explicite) si la bibliothèque ou l'échantillon manquent.
+- **HEIC dans cette étape, mais en dernier** (3.7), via `libheif` (seule dépendance C autorisée) : pas d'échantillon disponible pour l'instant. Victor installe `libheif-dev` et `libheif-plugin-libde265` avant 3.7 ; les tests HEIC sont ignorés proprement (message explicite) tant que la bibliothèque ou l'échantillon manquent.
 
 ---
 
@@ -33,21 +33,15 @@ Décisions déjà prises par Victor (13 novembre 2026) :
 
 Module `images`, entrée = octets envoyés, sortie = JPEG prêt à commiter + métadonnées.
 
-- **Vrai format** détecté par la signature (pas l'extension) : JPEG, PNG, WebP, HEIC/HEIF. Autre chose : erreur claire « Ce fichier n'est pas une photo (formats acceptés : JPEG, PNG, WebP, HEIC) ».
+- **Vrai format** détecté par la signature (pas l'extension) : JPEG, PNG, WebP ; HEIC/HEIF reconnu mais refusé jusqu'à 3.7. Autre chose : erreur claire « Ce fichier n'est pas une photo (formats acceptés : JPEG, PNG, WebP, HEIC) ».
 - **Limites** : 50 Mo par fichier ; dimensions lues **avant** décodage, refus au-delà de 100 millions de pixels (« bombe de décompression ») ; décodage dans `spawn_blocking`, nombre de traitements simultanés borné au nombre de cœurs (sémaphore).
 - **Orientation EXIF** appliquée aux pixels, puis remise à 1.
 - **Réduction** : grand côté ramené à `IMAGE_MAX_EDGE` (3000), jamais agrandi ; filtre Lanczos ; sortie JPEG qualité `IMAGE_QUALITY` (85), profil sRGB.
 - **EXIF conservés** : boîtier (marque, modèle), objectif, focale, ouverture, vitesse, ISO, date de prise de vue — ce que lit `exif.html` du thème. Le segment EXIF de sortie est **reconstruit** à partir de cette liste blanche (plutôt que nettoyé) : GPS, numéro de série du boîtier et de l'objectif, miniature embarquée et tout le reste disparaissent par construction.
 - **Nom de fichier** : nom d'origine nettoyé (minuscules, sans accents ni espaces, extension `.jpg`), suffixe `-2`, `-3`… si le nom existe déjà dans l'entrée ou parmi les envois en attente. `IMG_1234.HEIC` → `img-1234.jpg`.
-- **Tests** : les images de test sont **fabriquées par les tests** (aucun binaire ajouté aux fixtures) : JPEG avec EXIF complet (GPS, numéro de série, orientation 6) construit en mémoire, PNG, WebP ; vérifier dimensions, orientation appliquée, EXIF gardés et retirés (GPS absent), petite image non agrandie, faux JPEG (texte renommé), PNG annonçant 100 000 × 100 000 px refusé sans être décodé, fichier tronqué.
+- **Tests** : deux sources d'images. (1) Des images **synthétiques fabriquées en mémoire** par les tests, petites et déterministes (quelques millisecondes) : JPEG avec EXIF complet (GPS, numéro de série, orientation 6), PNG, WebP. (2) Une petite **banque de vraies photos** dans `tests/images/`, ajoutée à la main et jamais écrite par les tests : JPEG de boîtiers réels, pour vérifier que les EXIF produits par un vrai appareil (balises propriétaires, miniature, MakerNote) sont bien filtrés. Les tests qui s'en servent sont ignorés avec un message si le fichier manque. Les deux servent à : vérifier dimensions, orientation appliquée, EXIF gardés et retirés (GPS absent), petite image non agrandie, faux JPEG (texte renommé), PNG annonçant 100 000 × 100 000 px refusé sans être décodé, fichier tronqué.
 
-## 3.3 HEIC
-
-- Décodage via la crate `libheif-rs`, derrière une **fonctionnalité Cargo `heic`** activée par défaut : `cargo build --no-default-features` reste possible sans `libheif` (le HEIC est alors refusé avec un message clair).
-- EXIF lus dans le bloc de métadonnées HEIF, puis même liste blanche qu'en 3.2.
-- **Tests** : un petit échantillon HEIC réel dans `tests/images/` (voir « À fournir par Victor ») ; test ignoré avec message si la fonctionnalité ou l'échantillon manquent.
-
-## 3.4 Envoi et fichiers en attente
+## 3.3 Envoi et fichiers en attente
 
 - Route `POST /photos/<type>/<slug>` (multipart), **un fichier par requête** quand JavaScript est disponible (progression par photo, relance d'une photo échouée sans tout recommencer), plusieurs fichiers par requête sans JavaScript (simple `<input type="file" multiple accept="image/*">`). Jeton CSRF : en-tête `X-CSRF-Token` (déjà accepté par le middleware) ou champ du formulaire.
 - Exige le **verrou d'édition** de l'entrée (étape 2.5), comme l'enregistrement.
@@ -56,7 +50,7 @@ Module `images`, entrée = octets envoyés, sortie = JPEG prêt à commiter + m�
 - **Vignettes** : `GET /thumb/<type>/<slug>/<fichier>?w=…` (et l'équivalent pour les photos en attente), générées à la volée, mises en cache dans `DATA_DIR/cache/thumbs` (clé = empreinte du fichier + largeur), jamais commitées, petites (≈ 20 Ko) pour la 4G.
 - **Tests** : envoi d'un JPEG puis d'un PNG → deux fichiers en attente, aucun commit ; enregistrer → un commit avec `index.md` et les deux `.jpg`, distant à jour ; annuler → rien dans le clone, attente vidée ; envoi sans jeton CSRF refusé ; envoi par un autre utilisateur que le détenteur du verrou refusé ; fichier trop gros (413) ; vignette servie et mise en cache ; nom de fichier fourni avec `../` normalisé.
 
-## 3.5 Gestionnaire de photos dans le formulaire
+## 3.4 Gestionnaire de photos dans le formulaire
 
 - Section « Photos » du formulaire d'une entrée `photos = true` : grille de vignettes (2 colonnes sur téléphone, plus sur ordinateur), gros bouton « Ajouter des photos » (photothèque ou appareil photo).
 - Sur chaque photo, sans survol : « Monter », « Descendre », « Couverture » (marquée d'un badge), « Retirer » ; titre et légende dans une fiche (repliable `<details>` sans JavaScript, plein écran avec). Cibles de 44 px.
@@ -65,17 +59,24 @@ Module `images`, entrée = octets envoyés, sortie = JPEG prêt à commiter + m�
 - « Retirer » : la photo quitte la liste **et** son fichier est supprimé du dossier au prochain enregistrement (`git rm` ; elle reste dans l'historique Git). Une photo en attente retirée est simplement effacée.
 - **Tests** : réordonner, couverture, titre, légende, retirer, ajouter une photo du dossier — chacun par simple soumission de formulaire (sans JS) ; vérifier le front matter écrit et qu'aucune autre ligne ne change.
 
-## 3.6 Date depuis les EXIF
+## 3.5 Date depuis les EXIF
 
 - Champ `date` avec `default = "exif"` : à la création, aujourd'hui (comme en 2.4) ; quand on ajoute des photos à une entrée **en brouillon** dont la date n'a pas été modifiée à la main, le formulaire propose la date de prise de vue **la plus ancienne** des photos (valeur préremplie, visible, enregistrée seulement avec le reste).
 - **Tests** : création, envoi de deux photos datées → date proposée = la plus ancienne ; entrée publiée ou date modifiée → date inchangée ; photos sans date EXIF → date inchangée.
 
-## 3.7 Migration du thème « galerie »
+## 3.6 Migration du thème « galerie »
 
 - **Gabarits** (`themes/galerie/layouts`) : la série, la page `gallery`, la carte de série et la couverture lisent `photos` (ordre, titre, légende) et `cover` ; le compteur de photos compte `photos` ; les shortcodes `galerie` et `photo` prennent titre et légende dans `photos`. Une photo du dossier absente de `photos` n'est pas publiée et Hugo affiche un avertissement (`warnf`). Repli **temporaire** : une page sans `photos` garde l'ancien comportement (toutes les images du dossier par nom), pour que le site reste correct pendant la migration.
 - **Commande `esquisse migrate-photos [--site <dossier>] [--dry-run]`** : pour chaque entrée d'un type `photos = true` sans `photos`, écrit `photos` à partir des images du dossier (ordre actuel = nom de fichier), en reprenant titres et légendes de `resources` ; `cover` conservée. `resources` est **laissée telle quelle** (jamais de perte) ; le rapport indique ce qui a été repris. Un seul commit si elle est lancée sur le dépôt.
 - La référence est mise à jour dans `tests/fixtures/site-photo` (thème et contenu migrés par la commande), puis Victor applique le même changement à son dépôt.
 - **Tests** : la commande sur une copie du site de test (contenu attendu exact, idempotence, `--dry-run` n'écrit rien) ; si `hugo` est disponible, compilation du site migré : ordre de la galerie = ordre de `photos`, légende affichée, couverture respectée, photo hors liste absente de la page avec avertissement.
+
+## 3.7 HEIC (en dernier)
+
+- Implémenté **après** tout le reste : Victor n'a pas d'iPhone, donc pas d'échantillon HEIC pour l'instant. Jusque-là, un HEIC envoyé est refusé avec un message clair (« Les photos HEIC (iPhone) ne sont pas encore acceptées : exportez-la en JPEG »).
+- Décodage via la crate `libheif-rs`, derrière une **fonctionnalité Cargo `heic`** activée par défaut : `cargo build --no-default-features` reste possible sans `libheif` (le HEIC est alors refusé avec un message clair).
+- EXIF lus dans le bloc de métadonnées HEIF, puis même liste blanche qu'en 3.2.
+- **Tests** : un échantillon HEIC réel dans `tests/images/` dès qu'on en aura un ; d'ici là, test ignoré avec un message explicite. Le décodage pourra être vérifié à la main avec une photo HEIC empruntée, puis sur un vrai iPhone (validation du cadrage).
 
 ## Critère de l'étape 3
 
@@ -97,7 +98,7 @@ Validation manuelle (cadrage) : sur un vrai iPhone (Safari, photos HEIC) et un v
 
 ## À fournir ou à trancher par Victor
 
-1. **Un échantillon HEIC** : une photo d'iPhone, petite et sans intérêt privé (EXIF avec date, idéalement GPS pour vérifier qu'il disparaît), à placer dans `tests/images/` — ou l'accord pour en fabriquer une si `heif-enc` est installé (paquet `libheif-examples` + `libheif-plugin-x265`).
+1. **Échantillons de vraies photos** pour `tests/images/` : deux ou trois JPEG sortis de ton boîtier, réduits à environ 800 px mais **avec leurs EXIF d'origine**, sans intérêt privé. Le HEIC viendra plus tard (3.7), avec une photo d'iPhone empruntée.
 2. **« Retirer » supprime le fichier** de la série (proposé) plutôt que de le laisser dans le dossier, non publié.
 3. **`resources` conservée** après migration (proposé), à retirer à la main une fois le thème vérifié — ou retirée par la commande.
 4. **Un seul commit par enregistrement** (texte + photos, proposé) plutôt qu'un commit par photo envoyée : historique lisible, et rien n'est publié avant « Enregistrer ».
