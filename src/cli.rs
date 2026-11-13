@@ -176,7 +176,7 @@ fn prepare_data_dir(data_dir: &Path) -> anyhow::Result<()> {
         let dir = data_dir.join(sub);
         std::fs::create_dir_all(&dir).with_context(|| {
             format!(
-                "DATA_DIR ({}) n'est pas accessible en écriture : créez ce dossier ou définissez DATA_DIR (photos en attente, vignettes)",
+                "DATA_DIR ({}) n'est pas accessible en écriture : créez ce dossier avec les bons droits, ou définissez DATA_DIR vers un dossier où Esquisse peut écrire (photos en attente, vignettes)",
                 data_dir.display()
             )
         })?;

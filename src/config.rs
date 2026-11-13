@@ -297,7 +297,14 @@ impl Config {
         let hugo_bin = PathBuf::from(r.var("HUGO_BIN").unwrap_or_else(|| "hugo".to_string()));
         let image_max_edge = r.number("IMAGE_MAX_EDGE", 3000u32, |v| *v >= 100);
         let image_quality = r.number("IMAGE_QUALITY", 85u8, |v| (1..=100).contains(v));
-        let data_dir = PathBuf::from(r.var("DATA_DIR").unwrap_or_else(|| "/data".to_string()));
+        // Default: `/data` (the container volume). With SITE_DIR (local
+        // development), a folder in the system temporary directory instead,
+        // so that trying the tool needs no extra setting.
+        let data_dir = match (r.var("DATA_DIR"), &site_dir) {
+            (Some(d), _) => PathBuf::from(d),
+            (None, Some(_)) => std::env::temp_dir().join("esquisse-data"),
+            (None, None) => PathBuf::from("/data"),
+        };
         let log = r.var("CMS_LOG").unwrap_or_else(|| "info".to_string());
         let listen = match r.var("CMS_LISTEN") {
             None => SocketAddr::from(([0, 0, 0, 0], 8080)),
@@ -679,6 +686,9 @@ mod tests {
         let config = load(&env).unwrap();
         assert_eq!(config.repo_dir(), dir.path());
         assert!(config.git_repo.is_none());
+        assert_eq!(config.data_dir, std::env::temp_dir().join("esquisse-data"));
+        env.insert("DATA_DIR".into(), "/ailleurs".into());
+        assert_eq!(load(&env).unwrap().data_dir, PathBuf::from("/ailleurs"));
     }
 
     #[test]

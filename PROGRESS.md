@@ -138,7 +138,7 @@ _(quoi, pourquoi, alternative écartée)_
 
 - **Envoi des photos** (3.3) : `POST /photos/<type>/<slug>` en `multipart/form-data`. Avec le script (3.4), une photo par requête, jeton CSRF dans l'en-tête `X-CSRF-Token`, réponse JSON. **Sans JavaScript**, le bouton « Envoyer les photos choisies » soumet **tout le formulaire** vers cette adresse (`formaction`, jeton CSRF dans l'adresse) : les photos sont traitées et le formulaire se réaffiche avec la saisie en cours, rien n'est perdu ni enregistré. Pour ces envois, le middleware CSRF ne lit pas le corps (jusqu'à 400 Mo, chaque photo limitée à 50 Mo, lue par morceaux et abandonnée au-delà).
 - **Photos en attente** (3.3) : `DATA_DIR/pending/<type>/<slug>/<utilisateur>/` + `order.txt` (ordre d'envoi). Noms uniques par rapport au dossier de l'entrée et aux autres envois. « Enregistrer »/« Publier » les **copie** dans le dossier de l'entrée, les ajoute à la fin de `photos` et fait **un seul commit** (« … (2 photos ajoutées) ») ; l'attente n'est vidée qu'après le push réussi — en cas d'échec, rien n'est perdu. « Annuler » et la suppression de l'entrée la vident ; au démarrage, les attentes de plus de 24 h sont supprimées.
-- **`DATA_DIR` doit être accessible en écriture** (3.3), y compris avec `SITE_DIR` : `serve` crée `pending/` et `cache/thumbs/` et s'arrête avec un message clair sinon. Pour les essais locaux, ajouter par exemple `DATA_DIR=/tmp/esquisse-data`.
+- **`DATA_DIR` doit être accessible en écriture** (3.3) : `serve` crée `pending/` et `cache/thumbs/` et s'arrête avec un message clair sinon. **Avec `SITE_DIR` et sans `DATA_DIR`**, le défaut est `esquisse-data` dans le répertoire temporaire du système (au lieu de `/data`, non accessible sur un poste de travail) : essayer l'outil en local ne demande aucun réglage de plus (retour de Victor, 13 novembre).
 - **Vignettes** (3.3) : `GET /thumb/<type>/<slug>/<fichier>?w=…` (`&pending=1` pour ses propres photos en attente), largeurs limitées à 160, 320 et 640 px, JPEG qualité 75 sans métadonnées, mises en cache dans `DATA_DIR/cache/thumbs` (clé : chemin, taille et date du fichier), jamais commitées.
 - **Traitement en parallèle borné** (3.3) : un sémaphore limite le nombre de photos traitées en même temps au nombre de cœurs ; le décodage tourne dans `spawn_blocking`.
 
@@ -213,7 +213,7 @@ Puis ouvrir <http://localhost:8080/edition/>, se connecter avec `michel` et le m
 
 Sous-étapes 3.1 à 3.6 terminées, critère de l'étape (`tests/e2e_photos.rs`) vérifié, **215 tests** verts, branche `dev/etape-3` (non fusionnée, non poussée). Le parcours « créer une série complète » fonctionne : création, envoi (formulaire simple ou script avec progression), réduction et nettoyage des EXIF, ordre (boutons ou glisser), couverture, titres et légendes, retrait, date proposée, publication en un commit.
 
-Pour essayer à la main : comme pour les étapes 1-2, plus `DATA_DIR` (ex. `/tmp/esquisse-data`) ; migrer d'abord une copie du site avec `esquisse migrate-photos <copie>`.
+Pour essayer à la main : comme pour les étapes 1-2 (avec `SITE_DIR`, `DATA_DIR` n'est plus nécessaire) ; migrer d'abord une copie du site avec `esquisse migrate-photos <copie>`.
 
 Reste :
 - **3.7 HEIC** : installer `libheif-dev` et `libheif-plugin-libde265` (`sudo apt install …`), et trouver une photo d'iPhone. D'ici là, un HEIC est refusé avec un message clair. À noter : Safari sur iPhone convertit en général les photos en JPEG à l'envoi avec ce type de champ, ce qui couvre déjà une bonne partie des cas.
