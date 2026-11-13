@@ -98,9 +98,9 @@ Validation manuelle (cadrage) : sur un vrai iPhone (Safari, photos HEIC) et un v
 
 ## À fournir ou à trancher par Victor
 
-1. **Échantillons de vraies photos** pour `tests/images/` : deux ou trois JPEG sortis de ton boîtier, réduits à environ 800 px mais **avec leurs EXIF d'origine**, copiés directement dans le dossier (le chat retire les EXIF des images collées). Le HEIC viendra plus tard (3.7), avec une photo d'iPhone empruntée.
+1. **Échantillons de vraies photos** : **fournis** — cinq JPEG Fujifilm X-S20 en pleine résolution (jusqu'à 6240 × 4160 px), avec EXIF complets dont les numéros de série du boîtier et de l'objectif, un bloc XMP, un bloc Photoshop/IPTC et une miniature. Pas de GPS (couvert par les images synthétiques). Le HEIC viendra plus tard (3.7), avec une photo d'iPhone empruntée.
 2. **« Retirer » supprime le fichier** de la série : **validé**.
-3. **`resources` conservée** après migration (proposé), à retirer à la main une fois le thème vérifié — ou retirée par la commande.
+3. **`resources` conservée** après migration, à retirer à la main une fois le thème vérifié : **validé**. Le nom `photos` (plutôt que de réutiliser `resources`) est confirmé.
 4. **Un seul commit par enregistrement** (texte + photos) : **validé**.
 5. **Limites** : 50 Mo et 100 Mpx par photo, sans limite du nombre de photos par série : **validé pour l'instant**, ajustable.
 6. **`CLAUDE.md`** : **mis à jour** pour l'étape 3 (branche `dev/etape-3`, ce plan, `libheif` derrière la fonctionnalité `heic`, banque `tests/images/`).
