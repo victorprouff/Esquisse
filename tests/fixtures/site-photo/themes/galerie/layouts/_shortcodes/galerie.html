@@ -1,18 +1,21 @@
 {{/*
   Galerie dans le texte.
-    {{< galerie >}}                      toutes les photos du dossier
+    {{< galerie >}}                      toutes les photos publiées (ordre de « photos »)
     {{< galerie "DSCF12*.jpeg" >}}       seulement celles qui correspondent au motif
     {{< galerie "a.jpeg, b.jpeg" >}}     une liste précise, dans cet ordre
 */}}
-{{ $arg := .Get 0 | default "*" }}
+{{ $arg := .Get 0 | default "" }}
 {{ $photos := slice }}
-{{ if strings.Contains $arg "," }}
+{{ if eq $arg "" }}
+  {{ $photos = partialCached "photos.html" .Page .Page.RelPermalink }}
+{{ else if strings.Contains $arg "," }}
   {{ range split $arg "," }}
-    {{ with $.Page.Resources.Get (strings.TrimSpace .) }}{{ $photos = $photos | append . }}{{ else }}{{ warnf "galerie : photo introuvable « %s » dans %s" . $.Page.File.Path }}{{ end }}
+    {{ with partial "photo-item.html" (dict "page" $.Page "src" (strings.TrimSpace .)) }}{{ $photos = $photos | append . }}{{ else }}{{ warnf "galerie : photo introuvable « %s » dans %s" . $.Page.File.Path }}{{ end }}
   {{ end }}
 {{ else }}
-  {{ $photos = sort ($.Page.Resources.Match $arg) "Name" }}
-  {{ $photos = where $photos "ResourceType" "image" }}
+  {{ range sort (where ($.Page.Resources.Match $arg) "ResourceType" "image") "Name" }}
+    {{ with partial "photo-item.html" (dict "page" $.Page "src" .Name) }}{{ $photos = $photos | append . }}{{ end }}
+  {{ end }}
 {{ end }}
 {{ if $photos }}
   {{ partial "gallery-grid.html" (dict "page" .Page "photos" $photos) }}

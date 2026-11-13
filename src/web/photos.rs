@@ -32,26 +32,7 @@ pub fn pending_key(target: &Target, session: &Session) -> Option<PendingKey> {
     }
 }
 
-/// Image files of an entry folder, by name.
-pub fn folder_images(dir: &std::path::Path) -> Vec<String> {
-    let mut names: Vec<String> = std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
-        .filter_map(|e| e.file_name().into_string().ok())
-        .filter(|n| is_image_name(n) && photos::is_safe_src(n))
-        .collect();
-    names.sort();
-    names
-}
-
-fn is_image_name(name: &str) -> bool {
-    let lower = name.to_lowercase();
-    [".jpg", ".jpeg", ".png", ".webp"]
-        .iter()
-        .any(|ext| lower.ends_with(ext))
-}
+pub use crate::content::photos::{folder_images, is_image_name};
 
 fn photo_target(
     state: &AppState,

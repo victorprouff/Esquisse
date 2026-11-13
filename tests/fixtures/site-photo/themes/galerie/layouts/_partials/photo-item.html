@@ -1,0 +1,25 @@
+{{/*
+  Une photo de la page par son nom de fichier, pour les shortcodes :
+  dict « res », « title », « caption » (titre et légende pris dans « photos »,
+  ou dans « resources » pour une page pas encore migrée). Chaîne vide si le
+  fichier n'existe pas.
+    partial "photo-item.html" (dict "page" .Page "src" "DSCF1262.jpeg")
+*/}}
+{{ $page := .page }}
+{{ $src := .src }}
+{{ $out := "" }}
+{{ with $page.Resources.Get $src }}
+  {{ $res := . }}
+  {{ $title := "" }}
+  {{ $caption := "" }}
+  {{ with $page.Params.photos }}
+    {{ range . }}
+      {{ if eq .src $src }}{{ $title = .title | default "" }}{{ $caption = .caption | default "" }}{{ end }}
+    {{ end }}
+  {{ else }}
+    {{ $title = cond (eq $res.Title $res.Name) "" $res.Title }}
+    {{ $caption = $res.Params.caption | default "" }}
+  {{ end }}
+  {{ $out = dict "res" $res "title" $title "caption" $caption }}
+{{ end }}
+{{ return $out }}

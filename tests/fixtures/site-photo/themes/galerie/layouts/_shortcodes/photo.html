@@ -3,12 +3,12 @@
     {{< photo "DSCF1262.jpeg" >}}
     {{< photo src="DSCF1262.jpeg" legende="Au petit matin" taille="large" >}}
   taille : normale (largeur du texte, par défaut) · large · pleine (bord à bord)
-  La légende reprend sinon celle déclarée dans « resources ».
+  La légende reprend sinon celle déclarée dans « photos ».
 */}}
 {{ $src := .Get "src" | default (.Get 0) }}
-{{ with .Page.Resources.Get $src }}
-  {{ $p := . }}
-  {{ $d := partial "photo-data.html" $p }}
+{{ with partial "photo-item.html" (dict "page" .Page "src" $src) }}
+  {{ $p := .res }}
+  {{ $d := partial "photo-data.html" . }}
   {{ $.Page.Store.Set "lightbox" true }}
   {{ $taille := $.Get "taille" | default "normale" }}
   {{ $legende := $.Get "legende" | default $d.caption | default $d.title }}

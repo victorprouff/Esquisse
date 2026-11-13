@@ -1,0 +1,31 @@
+{{/*
+  Photos publiées d'une page, dans l'ordre du champ « photos » du front matter
+  (écrit par Esquisse) : liste de dict « res » (ressource), « title », « caption ».
+  Une image du dossier absente de « photos » n'est pas publiée (avertissement).
+  Repli temporaire, le temps de la migration : sans « photos », toutes les
+  images du dossier par nom de fichier, titres et légendes repris de « resources ».
+  Appeler avec partialCached "photos.html" . .RelPermalink (avertissements uniques).
+*/}}
+{{ $page := . }}
+{{ $out := slice }}
+{{ with $page.Params.photos }}
+  {{ range $item := . }}
+    {{ with $page.Resources.Get $item.src }}
+      {{ $out = $out | append (dict "res" . "title" ($item.title | default "") "caption" ($item.caption | default "")) }}
+    {{ else }}
+      {{ warnf "photos : fichier introuvable « %s » dans %s" $item.src $page.File.Path }}
+    {{ end }}
+  {{ end }}
+  {{ $listed := slice }}
+  {{ range . }}{{ $listed = $listed | append .src }}{{ end }}
+  {{ range $page.Resources.ByType "image" }}
+    {{ if not (in $listed .Name) }}
+      {{ warnf "photos : « %s » est dans le dossier de %s mais pas dans « photos » : non publiée" .Name $page.File.Path }}
+    {{ end }}
+  {{ end }}
+{{ else }}
+  {{ range sort ($page.Resources.ByType "image") "Name" }}
+    {{ $out = $out | append (dict "res" . "title" (cond (eq .Title .Name) "" .Title) "caption" (.Params.caption | default "")) }}
+  {{ end }}
+{{ end }}
+{{ return $out }}

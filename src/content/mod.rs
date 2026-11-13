@@ -3,6 +3,7 @@
 pub mod document;
 pub mod form;
 pub mod index;
+pub mod migrate;
 pub mod photos;
 pub mod text;
 pub mod write;

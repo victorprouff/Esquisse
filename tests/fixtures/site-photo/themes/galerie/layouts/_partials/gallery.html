@@ -1,2 +1,2 @@
-{{/* Galerie de toutes les photos de la page, triées par nom de fichier */}}
-{{ partial "gallery-grid.html" (dict "page" . "photos" (sort (.Resources.ByType "image") "Name")) }}
+{{/* Galerie de toutes les photos publiées de la page, dans l'ordre de « photos » */}}
+{{ partial "gallery-grid.html" (dict "page" . "photos" (partialCached "photos.html" . .RelPermalink)) }}

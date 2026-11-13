@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-13 (étape 3.5)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-13 (étape 3.6)
 
 ## État des étapes
 
@@ -25,7 +25,7 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 3.3 Envoi et fichiers en attente | fait | |
 | 3.4 Gestionnaire de photos | fait | |
 | 3.5 Date depuis les EXIF | fait | |
-| 3.6 Migration du thème « galerie » | à faire | |
+| 3.6 Migration du thème « galerie » | fait | |
 | 3.7 HEIC | à faire | |
 
 ## Décisions prises en autonomie
@@ -147,6 +147,11 @@ _(quoi, pourquoi, alternative écartée)_
 - **Script `photos.js`** (3.4), facultatif, servi par le binaire (compatible CSP) : envoi photo par photo avec barre de progression et bouton « Réessayer » en cas d'échec, envois successifs (un à la fois, pour ne pas saturer la 4G), dépôt de fichiers sur la section, actions sans rechargement, réordonnancement en glissant une poignée « ⠿ » (souris ou doigt, `pointer events`) en plus de « ↑/↓ ». Retirer une photo en attente prévient le serveur pour l'effacer de l'attente. Choix : une poignée plutôt qu'un appui long sur la photo, plus fiable au doigt (pas de conflit avec le défilement) — à valider sur vrai téléphone.
 
 - **Date d'après les EXIF** (3.5) : `default = "exif"` est désormais distinct de `"today"` dans le contrat (les deux donnent la date du jour à la création). Pour une entrée **en brouillon** de ce type, la date affichée devient la date de prise de vue **la plus ancienne** des photos en attente, **si elle est antérieure** à la date actuelle (typiquement le jour de la création) ; un texte d'aide l'explique sous le champ. Rien n'est écrit tant qu'on n'enregistre pas. Le script fait de même dès qu'une photo arrive (date de prise de vue renvoyée par le serveur), sauf si l'utilisateur a déjà modifié la date. Pas de proposition pour une entrée publiée, ni si la date est déjà plus ancienne que les photos. Écart avec le plan (« date non modifiée à la main ») : cette information n'est pas conservée ; la règle « seulement si plus ancienne » s'en approche sans rien stocker.
+
+- **Thème « galerie » migré** (3.6), dans `tests/fixtures/site-photo/themes/galerie` : nouveau partiel `photos.html` (photos publiées dans l'ordre de `photos`, titre et légende ; avertissement Hugo pour un fichier du dossier hors liste ou une entrée de liste sans fichier), `photo-item.html` (une photo par nom, pour les shortcodes), `photo-data.html` reçoit titre et légende au lieu de les lire dans `resources` ; la série, la page `gallery`, la carte, la couverture, le flux RSS et les shortcodes `galerie` et `photo` utilisent `photos`. `{{< galerie >}}` sans argument = photos publiées, dans l'ordre choisi. **Repli temporaire** : une page sans `photos` garde l'ancien affichage (toutes les images par nom, titres et légendes de `resources`) — vérifié : le site actuel compile à l'identique.
+- **Contenu du site de test laissé non migré** (3.6) : écart avec le plan. Garder les fixtures « avant migration » permet de tester la commande et le repli à chaque exécution ; les tests migrent une copie.
+- **`esquisse migrate-photos <dossier> [--dry-run]`** (3.6) : remplit `photos` (ordre = nom de fichier, comme l'ancien thème ; titres et légendes repris de `resources`, motifs `*`/`?` compris ; `cover` conservée ; `resources` laissée en place), ignore les entrées déjà migrées ou sans photo, signale celles qu'elle ne peut pas modifier (TOML). Elle **ne commite pas** (écart avec le plan) : les gabarits du thème doivent partir dans le même commit, et une commande ne peut pas les écrire à ta place.
+- **Procédure pour ton site** : copier les gabarits de `tests/fixtures/site-photo/themes/galerie/layouts` dans ton dépôt, lancer `esquisse migrate-photos <dépôt> --dry-run` puis sans `--dry-run`, vérifier avec `hugo server`, commiter le tout ; retirer `resources` à la main plus tard.
 
 ## Points à valider par Victor
 

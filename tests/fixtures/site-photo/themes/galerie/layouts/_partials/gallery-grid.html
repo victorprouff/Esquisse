@@ -1,12 +1,13 @@
 {{/*
   Grille justifiée.
-  dict "page" la page  "photos" liste de ressources images
+  dict "page" la page  "photos" liste de dict res/title/caption (voir photos.html)
 */}}
 {{ $page := .page }}
 {{ $page.Store.Set "lightbox" true }}
 <div class="justified" data-gallery>
-  {{ range $i, $p := .photos }}
-    {{ $d := partial "photo-data.html" $p }}
+  {{ range $i, $ph := .photos }}
+    {{ $p := $ph.res }}
+    {{ $d := partial "photo-data.html" $ph }}
     {{ $ratio := div (float $p.Width) $p.Height }}
     <figure style="--r: {{ $ratio | lang.FormatNumberCustom 4 | replaceRE `,` `.` }}">
       <a href="{{ $d.big.RelPermalink }}" data-w="{{ $d.big.Width }}" data-h="{{ $d.big.Height }}"

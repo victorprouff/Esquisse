@@ -99,6 +99,28 @@ pub fn is_safe_src(src: &str) -> bool {
     crate::contract::is_plain_name(src) && !src.starts_with('.')
 }
 
+/// Image files of an entry folder (JPEG, PNG, WebP), sorted by name.
+pub fn folder_images(dir: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| is_image_name(n) && is_safe_src(n))
+        .collect();
+    names.sort();
+    names
+}
+
+/// Whether a file name has an image extension Esquisse handles.
+pub fn is_image_name(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    [".jpg", ".jpeg", ".png", ".webp"]
+        .iter()
+        .any(|ext| lower.ends_with(ext))
+}
+
 /// `cover`, if it is a string.
 pub fn read_cover(doc: &Document) -> Option<String> {
     doc.get(&["cover"])

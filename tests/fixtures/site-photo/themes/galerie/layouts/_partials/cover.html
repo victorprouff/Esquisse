@@ -1,5 +1,7 @@
-{{/* Renvoie l'image de couverture d'une page : param « cover », sinon la première photo */}}
+{{/* Renvoie l'image de couverture d'une page : param « cover », sinon la première photo publiée */}}
 {{ $cover := "" }}
 {{ with .Params.cover }}{{ $cover = $.Resources.Get . }}{{ end }}
-{{ if not $cover }}{{ $cover = index (.Resources.ByType "image") 0 }}{{ end }}
+{{ if not $cover }}
+  {{ with partialCached "photos.html" . .RelPermalink }}{{ $cover = (index . 0).res }}{{ end }}
+{{ end }}
 {{ return $cover }}

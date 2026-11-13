@@ -1,4 +1,4 @@
-{{ $count := len (.Resources.ByType "image") }}
+{{ $count := len (partialCached "photos.html" . .RelPermalink) }}
 <article class="card">
   <a href="{{ .RelPermalink }}">
     {{ with partial "cover.html" . }}

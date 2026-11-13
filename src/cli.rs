@@ -27,6 +27,16 @@ pub enum Command {
     HashPassword,
     /// Affiche une clé aléatoire de 32 octets (pour CMS_SECRET).
     Secret,
+    /// Remplit le champ « photos » des entrées existantes à partir des images de leur dossier
+    /// (migration du thème vers « photos »). Ne commite rien : vérifiez, puis commitez.
+    MigratePhotos {
+        /// Dossier du site (racine du dépôt Hugo).
+        #[arg(value_name = "DOSSIER")]
+        site: PathBuf,
+        /// Afficher ce qui serait fait, sans rien écrire.
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Valide la configuration et le contrat de thème, et affiche toutes les erreurs.
     Check {
         /// Ne valider que le contrat du site situé dans ce dossier (sans configuration).
@@ -45,6 +55,7 @@ pub fn run(cli: Cli) -> anyhow::Result<()> {
             Ok(())
         }
         Command::Check { site } => check(site),
+        Command::MigratePhotos { site, dry_run } => migrate_photos(&site, dry_run),
     }
 }
 
@@ -169,6 +180,25 @@ fn prepare_data_dir(data_dir: &Path) -> anyhow::Result<()> {
                 data_dir.display()
             )
         })?;
+    }
+    Ok(())
+}
+
+fn migrate_photos(site: &Path, dry_run: bool) -> anyhow::Result<()> {
+    let loaded = contract::load(site)?;
+    let report = crate::content::migrate::migrate_photos(site, &loaded.contract, dry_run)?;
+    for line in &report.lines {
+        println!("{line}");
+    }
+    let n = report.changed.len();
+    if dry_run {
+        println!("Simulation : {n} entrée(s) seraient migrées. Rien n'a été écrit.");
+    } else if n == 0 {
+        println!("Rien à migrer.");
+    } else {
+        println!(
+            "{n} entrée(s) migrée(s). Vérifiez le site (hugo server), puis commitez ces fichiers avec les gabarits du thème."
+        );
     }
     Ok(())
 }

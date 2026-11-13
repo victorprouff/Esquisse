@@ -1,6 +1,6 @@
 {{ define "bodyclass" }}album{{ end }}
 {{ define "main" }}
-{{ $photos := sort (.Resources.ByType "image") "Name" }}
+{{ $photos := partialCached "photos.html" . .RelPermalink }}
 <article>
   <header class="wrap album-head">
     <p class="eyebrow">
