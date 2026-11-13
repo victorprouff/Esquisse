@@ -19,6 +19,7 @@
 <form method="post" action="{{ action }}" class="form" id="edit-form">
   <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
   <input type="hidden" name="base" value="{{ base_hash }}">
+  {% include "photos.html" %}
   {% include "fields.html" %}
   {% if !readonly %}
   <div class="actions">

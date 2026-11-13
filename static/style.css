@@ -258,3 +258,42 @@ input:disabled, textarea:disabled, select:disabled { opacity: 0.75; }
 
 .lock-banner { display: grid; gap: 0.5rem; }
 .lock-banner form { margin: 0; }
+
+/* ---------------------------------------------------------------- Photos */
+.photos { display: grid; gap: 0.75rem; }
+.photos h3 { font-size: 1.05rem; margin: 1rem 0 0; }
+.photo-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+@media (min-width: 640px) { .photo-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 960px) { .photo-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.photo-card {
+  position: relative;
+  display: grid;
+  gap: 0.3rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.35rem;
+}
+.photo-card img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 6px;
+  background: var(--line);
+}
+.photo-card.is-pending { border-style: dashed; }
+.photo-card.is-unlisted img { opacity: 0.6; }
+.photo-badges { position: absolute; top: 0.6rem; left: 0.6rem; display: flex; gap: 0.3rem; flex-wrap: wrap; }
+.badge-cover { background: var(--accent); color: var(--accent-text); }
+.photo-name { font-size: 0.85rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upload { display: grid; gap: 0.5rem; padding: 0.75rem; border: 2px dashed var(--line); border-radius: var(--radius); }
+.upload input[type="file"] { min-height: var(--tap); font: inherit; }
+.photo-title { font-weight: 600; font-size: 0.94rem; }
+.photo-caption { font-size: 0.85rem; color: var(--muted); }

@@ -2,6 +2,7 @@
 //! JPEG encoding and EXIF cleaning. No web code here.
 
 pub mod exif;
+pub mod pending;
 
 use std::io::Cursor;
 
@@ -180,6 +181,53 @@ pub fn process(bytes: &[u8], settings: &Settings) -> Result<Processed, ImageErro
         height,
         taken: kept.taken,
     })
+}
+
+/// Small JPEG for the interface (never committed): `width` pixels wide,
+/// oriented, without metadata.
+pub fn thumbnail(bytes: &[u8], width: u32, settings: &Settings) -> Result<Vec<u8>, ImageError> {
+    let format = match detect(bytes) {
+        Some(Format::Jpeg) => image::ImageFormat::Jpeg,
+        Some(Format::Png) => image::ImageFormat::Png,
+        Some(Format::Webp) => image::ImageFormat::WebP,
+        Some(Format::Heif) => return Err(ImageError::HeicNotSupported),
+        None => return Err(ImageError::NotAPhoto),
+    };
+    let reader = || ImageReader::with_format(Cursor::new(bytes), format);
+    let (w, h) = reader()
+        .into_dimensions()
+        .map_err(|e| ImageError::Decode(e.to_string()))?;
+    if u64::from(w) * u64::from(h) > settings.max_pixels {
+        return Err(ImageError::TooManyPixels {
+            mpx: (u64::from(w) * u64::from(h)).div_ceil(1_000_000),
+            max: settings.max_pixels / 1_000_000,
+        });
+    }
+    let orientation = exif::read_kept(bytes).orientation;
+    let mut img = reader()
+        .decode()
+        .map_err(|e| ImageError::Decode(e.to_string()))?;
+    if let Some(o) = orientation
+        .and_then(|o| u8::try_from(o).ok())
+        .and_then(image::metadata::Orientation::from_exif)
+    {
+        img.apply_orientation(o);
+    }
+    let rgb = flatten(img);
+    let (iw, ih) = rgb.dimensions();
+    let target_w = width.min(iw);
+    let target_h = ((u64::from(ih) * u64::from(target_w)) / u64::from(iw.max(1))).max(1) as u32;
+    let small = reduce(rgb, target_w.max(target_h))?;
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 75)
+        .write_image(
+            small.as_raw(),
+            small.width(),
+            small.height(),
+            image::ExtendedColorType::Rgb8,
+        )
+        .map_err(|e| ImageError::Encode(e.to_string()))?;
+    Ok(out)
 }
 
 /// Whether a JPEG has its end-of-image marker after the start of the image

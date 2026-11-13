@@ -1,0 +1,47 @@
+{# Photo manager; expects `photos` (Option<PhotoSection>), `readonly`, `ctx`. #}
+{% if let Some(ph) = photos %}
+<section class="photos" id="photos" data-upload-url="{{ ph.upload_url }}" data-csrf="{{ ctx.csrf }}">
+  <h2>Photos <span class="count">({{ ph.items.len() }})</span></h2>
+  {% if let Some(problem) = ph.problem %}<p class="notice notice-warn">{{ problem }}</p>{% endif %}
+  {% if ph.items.is_empty() %}
+  <p class="empty">Aucune photo pour l'instant.</p>
+  {% else %}
+  <ul class="photo-grid">
+    {% for p in ph.items %}
+    <li class="photo-card{% if p.pending %} is-pending{% endif %}">
+      <img src="{{ p.thumb }}" alt="" loading="lazy" decoding="async">
+      <span class="photo-badges">
+        {% if p.cover %}<span class="badge badge-cover">Couverture</span>{% endif %}
+        {% if p.pending %}<span class="badge badge-draft">À enregistrer</span>{% endif %}
+      </span>
+      <span class="photo-name">{{ p.src }}</span>
+      {% if !p.title.is_empty() %}<span class="photo-title">{{ p.title }}</span>{% endif %}
+      {% if !p.caption.is_empty() %}<span class="photo-caption">{{ p.caption }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if !readonly %}
+  {% if ph.problem.is_none() %}
+  <div class="upload">
+    <label for="photo-input" class="label">Ajouter des photos</label>
+    <input id="photo-input" type="file" name="photo" accept="image/jpeg,image/png,image/webp,image/*" multiple>
+    <button type="submit" class="button button-primary upload-submit" formaction="{{ ph.upload_action }}" formenctype="multipart/form-data" formnovalidate name="action" value="upload">Envoyer les photos choisies</button>
+    <p class="hint">JPEG, PNG ou WebP, 50 Mo au plus par photo. Elles sont réduites et nettoyées (position GPS retirée), puis publiées quand vous enregistrez.</p>
+  </div>
+  {% endif %}
+  {% endif %}
+  {% if !ph.unlisted.is_empty() %}
+  <h3>Photos du dossier non publiées</h3>
+  <p class="hint">Ces fichiers sont dans le dossier mais pas dans la liste : ils n'apparaissent pas sur le site.</p>
+  <ul class="photo-grid">
+    {% for p in ph.unlisted %}
+    <li class="photo-card is-unlisted">
+      <img src="{{ p.thumb }}" alt="" loading="lazy" decoding="async">
+      <span class="photo-name">{{ p.src }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endif %}

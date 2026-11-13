@@ -8,6 +8,11 @@ use super::ContentError;
 /// Writes `contents` to `path` atomically: a temporary file in the same
 /// folder, flushed to disk, then renamed over the target.
 pub fn write_atomic(path: &Path, contents: &str) -> Result<(), ContentError> {
+    write_bytes_atomic(path, contents.as_bytes())
+}
+
+/// Same as [`write_atomic`], for binary content.
+pub fn write_bytes_atomic(path: &Path, contents: &[u8]) -> Result<(), ContentError> {
     let err = |source| ContentError::Write {
         path: path.to_path_buf(),
         source,
@@ -28,7 +33,7 @@ pub fn write_atomic(path: &Path, contents: &str) -> Result<(), ContentError> {
     let tmp = dir.join(format!(".{name}.esquisse-{suffix}.tmp"));
     let result = (|| {
         let mut file = std::fs::File::create(&tmp)?;
-        file.write_all(contents.as_bytes())?;
+        file.write_all(contents)?;
         file.sync_all()?;
         std::fs::rename(&tmp, path)
     })();

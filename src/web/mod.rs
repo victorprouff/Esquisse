@@ -10,6 +10,7 @@ mod form_view;
 pub mod fr;
 mod login;
 mod pages;
+mod photos;
 mod target;
 
 use std::net::SocketAddr;
@@ -34,6 +35,9 @@ use crate::repo::Repo;
 
 /// Largest accepted form body.
 pub const MAX_FORM_BYTES: usize = 2 * 1024 * 1024;
+/// Largest accepted photo upload request (several photos without the
+/// script; each one is limited to 50 MB on its own).
+pub const UPLOAD_MAX_BYTES: usize = 400 * 1024 * 1024;
 
 /// Shared application state.
 #[derive(Clone)]
@@ -51,6 +55,10 @@ struct Inner {
     /// Hash verified when the login is unknown, so that the response time
     /// does not reveal which logins exist.
     dummy_hash: String,
+    /// Uploaded photos not yet saved.
+    pending: crate::images::pending::PendingStore,
+    /// Bounds the number of photos processed at once to the number of cores.
+    image_slots: tokio::sync::Semaphore,
     /// Last time the working copy was refreshed from the remote.
     last_refresh: std::sync::Mutex<Option<std::time::SystemTime>>,
 }
@@ -67,6 +75,7 @@ impl AppState {
     /// Builds the state with an injectable clock (tests).
     pub fn with_clock(config: Config, repo: Repo, clock: Arc<dyn Clock>) -> AppState {
         let keys = SessionKeys::new(config.secret.expose());
+        let pending_root = config.data_dir.join("pending");
         let dummy_hash =
             crate::auth::hash_password("esquisse-dummy-password").unwrap_or_else(|_| String::new());
         AppState {
@@ -79,6 +88,10 @@ impl AppState {
                 config,
                 dummy_hash,
                 last_refresh: std::sync::Mutex::new(None),
+                pending: crate::images::pending::PendingStore::new(pending_root),
+                image_slots: tokio::sync::Semaphore::new(
+                    std::thread::available_parallelism().map_or(2, |n| n.get()),
+                ),
             }),
         }
     }
@@ -102,6 +115,26 @@ impl AppState {
     /// Edit locks.
     pub fn locks(&self) -> &LockManager {
         &self.inner.locks
+    }
+
+    /// Uploaded photos not yet saved.
+    pub fn pending(&self) -> &crate::images::pending::PendingStore {
+        &self.inner.pending
+    }
+
+    /// Processing slots (one per core).
+    pub(crate) fn image_slots(&self) -> &tokio::sync::Semaphore {
+        &self.inner.image_slots
+    }
+
+    /// Settings of photo processing, from the configuration.
+    pub fn image_settings(&self) -> crate::images::Settings {
+        crate::images::Settings::new(self.config().image_max_edge, self.config().image_quality)
+    }
+
+    /// Cache of interface thumbnails.
+    pub fn thumbs_dir(&self) -> std::path::PathBuf {
+        self.config().data_dir.join("cache").join("thumbs")
     }
 
     pub fn clock(&self) -> &Arc<dyn Clock> {
@@ -291,6 +324,11 @@ pub fn router(state: AppState) -> Router {
             &p("/delete/{type_id}/{slug}"),
             get(create::show_delete).post(create::submit_delete),
         )
+        .route(
+            &p("/photos/{type_id}/{slug}"),
+            post(photos::upload).layer(axum::extract::DefaultBodyLimit::max(UPLOAD_MAX_BYTES)),
+        )
+        .route(&p("/thumb/{type_id}/{slug}/{name}"), get(photos::thumb))
         .route(&p("/single/{id}/create"), post(create::create_single))
         .route(
             &p("/single/{id}"),
@@ -384,32 +422,47 @@ async fn require_session(State(state): State<AppState>, req: Request, next: Next
 
     let mut req = req;
     if req.method() == Method::POST {
-        let (parts, body) = req.into_parts();
-        let bytes = match to_bytes(body, MAX_FORM_BYTES).await {
-            Ok(b) => b,
-            Err(_) => {
-                return error_page(
-                    &state,
-                    Some(&session),
-                    StatusCode::PAYLOAD_TOO_LARGE,
-                    "Envoi trop volumineux",
-                    "Le formulaire envoyé est trop volumineux.",
-                );
-            }
-        };
-        let is_form = parts
-            .headers
+        let content_type = req
+            .headers()
             .get(header::CONTENT_TYPE)
             .and_then(|v| v.to_str().ok())
-            .is_some_and(|v| v.starts_with("application/x-www-form-urlencoded"));
-        let token = if is_form {
-            form_value(&bytes, "csrf")
+            .unwrap_or("")
+            .to_string();
+        let header_token = req
+            .headers()
+            .get("x-csrf-token")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
+        let token = if content_type.starts_with("multipart/form-data") {
+            // Photo uploads: the body may weigh hundreds of megabytes and is
+            // streamed to the handler; the token comes from the header (JS)
+            // or from the form's action URL (plain form).
+            header_token.or_else(|| {
+                req.uri()
+                    .query()
+                    .and_then(|q| form_value(q.as_bytes(), "csrf"))
+            })
         } else {
-            parts
-                .headers
-                .get("x-csrf-token")
-                .and_then(|v| v.to_str().ok())
-                .map(str::to_string)
+            let (parts, body) = req.into_parts();
+            let bytes = match to_bytes(body, MAX_FORM_BYTES).await {
+                Ok(b) => b,
+                Err(_) => {
+                    return error_page(
+                        &state,
+                        Some(&session),
+                        StatusCode::PAYLOAD_TOO_LARGE,
+                        "Envoi trop volumineux",
+                        "Le formulaire envoyé est trop volumineux.",
+                    );
+                }
+            };
+            let token = if content_type.starts_with("application/x-www-form-urlencoded") {
+                form_value(&bytes, "csrf")
+            } else {
+                header_token
+            };
+            req = Request::from_parts(parts, Body::from(bytes));
+            token
         };
         if !token.is_some_and(|t| state.keys().check_csrf(&data.nonce, &t)) {
             tracing::warn!(user = %session.user.id, "requête POST refusée : jeton CSRF absent ou invalide");
@@ -421,7 +474,6 @@ async fn require_session(State(state): State<AppState>, req: Request, next: Next
                 "Le jeton de sécurité de ce formulaire est absent ou périmé. Rechargez la page, puis recommencez.",
             );
         }
-        req = Request::from_parts(parts, Body::from(bytes));
     }
 
     req.extensions_mut().insert(session);

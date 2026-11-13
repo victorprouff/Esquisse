@@ -138,7 +138,14 @@ fn serve() -> anyhow::Result<()> {
             }
             Err(e) => tracing::error!("contrat de thème inutilisable : {e}"),
         }
+        prepare_data_dir(&config.data_dir)?;
         let state = crate::web::AppState::new(config, repo);
+        let removed = state
+            .pending()
+            .cleanup(std::time::Duration::from_secs(24 * 3600));
+        if removed > 0 {
+            tracing::info!(removed, "photos en attente abandonnées supprimées");
+        }
         crate::web::serve(state)
             .await
             .context("le serveur web s'est arrêté sur une erreur")
@@ -149,4 +156,19 @@ fn init_logging(level: &str) {
     let filter = tracing_subscriber::EnvFilter::try_new(level)
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
     let _ = tracing_subscriber::fmt().with_env_filter(filter).try_init();
+}
+
+/// Creates the folders Esquisse writes in `DATA_DIR` (pending photos,
+/// thumbnail cache), with a clear message if it is not writable.
+fn prepare_data_dir(data_dir: &Path) -> anyhow::Result<()> {
+    for sub in ["pending", "cache/thumbs"] {
+        let dir = data_dir.join(sub);
+        std::fs::create_dir_all(&dir).with_context(|| {
+            format!(
+                "DATA_DIR ({}) n'est pas accessible en écriture : créez ce dossier ou définissez DATA_DIR (photos en attente, vignettes)",
+                data_dir.display()
+            )
+        })?;
+    }
+    Ok(())
 }

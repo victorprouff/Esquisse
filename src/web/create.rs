@@ -443,6 +443,7 @@ pub async fn submit_delete(
     match result {
         Ok(_) => {
             state.locks().forget(&target.lock_key());
+            state.pending().clear_entry(&ct.id, slug);
             tracing::info!(user = %session.user.id, r#type = %ct.id, %slug, "entrée supprimée");
             Redirect::to(&state.url("/?ok=deleted")).into_response()
         }

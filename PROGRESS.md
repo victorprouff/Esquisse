@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-13 (étape 3.2)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-13 (étape 3.3)
 
 ## État des étapes
 
@@ -22,7 +22,7 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 2.6 Pages uniques | fait | 45cca5f |
 | 3.1 Champ `photos` sans perte | fait | |
 | 3.2 Traitement d'une image | fait | |
-| 3.3 Envoi et fichiers en attente | à faire | |
+| 3.3 Envoi et fichiers en attente | fait | |
 | 3.4 Gestionnaire de photos | à faire | |
 | 3.5 Date depuis les EXIF | à faire | |
 | 3.6 Migration du thème « galerie » | à faire | |
@@ -135,6 +135,12 @@ _(quoi, pourquoi, alternative écartée)_
 - **JPEG tronqué refusé** (3.2) : le décodeur remplit en gris la partie manquante d'un fichier coupé, sans erreur. Esquisse vérifie la présence du marqueur de fin après le début des données d'image (en parcourant les segments, pour ne pas confondre avec la fin de la miniature embarquée) et répond « fichier incomplet, l'envoi a sans doute été interrompu » : la photo pourra être renvoyée.
 - **`opt-level = 1` en développement** (3.2) : le code générique d'`image` est compilé dans la crate Esquisse ; sans optimisation, traiter une vraie photo prenait 6,5 s par test (0,5 s désormais). Contrepartie : compilation un peu plus lente.
 - **HEIC** (3.2) : reconnu et refusé avec « Les photos HEIC (iPhone) ne sont pas encore acceptées : exportez-la en JPEG, ou réglez l'iPhone sur « Le plus compatible » » jusqu'à la sous-étape 3.7.
+
+- **Envoi des photos** (3.3) : `POST /photos/<type>/<slug>` en `multipart/form-data`. Avec le script (3.4), une photo par requête, jeton CSRF dans l'en-tête `X-CSRF-Token`, réponse JSON. **Sans JavaScript**, le bouton « Envoyer les photos choisies » soumet **tout le formulaire** vers cette adresse (`formaction`, jeton CSRF dans l'adresse) : les photos sont traitées et le formulaire se réaffiche avec la saisie en cours, rien n'est perdu ni enregistré. Pour ces envois, le middleware CSRF ne lit pas le corps (jusqu'à 400 Mo, chaque photo limitée à 50 Mo, lue par morceaux et abandonnée au-delà).
+- **Photos en attente** (3.3) : `DATA_DIR/pending/<type>/<slug>/<utilisateur>/` + `order.txt` (ordre d'envoi). Noms uniques par rapport au dossier de l'entrée et aux autres envois. « Enregistrer »/« Publier » les **copie** dans le dossier de l'entrée, les ajoute à la fin de `photos` et fait **un seul commit** (« … (2 photos ajoutées) ») ; l'attente n'est vidée qu'après le push réussi — en cas d'échec, rien n'est perdu. « Annuler » et la suppression de l'entrée la vident ; au démarrage, les attentes de plus de 24 h sont supprimées.
+- **`DATA_DIR` doit être accessible en écriture** (3.3), y compris avec `SITE_DIR` : `serve` crée `pending/` et `cache/thumbs/` et s'arrête avec un message clair sinon. Pour les essais locaux, ajouter par exemple `DATA_DIR=/tmp/esquisse-data`.
+- **Vignettes** (3.3) : `GET /thumb/<type>/<slug>/<fichier>?w=…` (`&pending=1` pour ses propres photos en attente), largeurs limitées à 160, 320 et 640 px, JPEG qualité 75 sans métadonnées, mises en cache dans `DATA_DIR/cache/thumbs` (clé : chemin, taille et date du fichier), jamais commitées.
+- **Traitement en parallèle borné** (3.3) : un sémaphore limite le nombre de photos traitées en même temps au nombre de cœurs ; le décodage tourne dans `spawn_blocking`.
 
 ## Points à valider par Victor
 
