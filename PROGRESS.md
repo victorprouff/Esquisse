@@ -153,6 +153,9 @@ _(quoi, pourquoi, alternative écartée)_
 - **`esquisse migrate-photos <dossier> [--dry-run]`** (3.6) : remplit `photos` (ordre = nom de fichier, comme l'ancien thème ; titres et légendes repris de `resources`, motifs `*`/`?` compris ; `cover` conservée ; `resources` laissée en place), ignore les entrées déjà migrées ou sans photo, signale celles qu'elle ne peut pas modifier (TOML). Elle **ne commite pas** (écart avec le plan) : les gabarits du thème doivent partir dans le même commit, et une commande ne peut pas les écrire à ta place.
 - **Procédure pour ton site** : copier les gabarits de `tests/fixtures/site-photo/themes/galerie/layouts` dans ton dépôt, lancer `esquisse migrate-photos <dépôt> --dry-run` puis sans `--dry-run`, vérifier avec `hugo server`, commiter le tout ; retirer `resources` à la main plus tard.
 
+- **Critère de l'étape 3** : `tests/e2e_photos.rs` — nouvelle série, trois photos (une de 3200 px, une avec GPS et orientation 6, un PNG), réordonnancement, couverture sur la deuxième, légende sur la première, « Publier » : **un** commit après la création avec `index.md` et trois JPEG (3000 px au plus, orientation appliquée, sans GPS ni numéro de série), `photos`, `cover` et date (proposée d'après la plus ancienne photo) exacts ; avec Hugo, galerie dans l'ordre choisi avec la légende, et carte de l'accueil sur la couverture. Passe.
+- **Vérification dans le navigateur** (largeur téléphone, site de test migré) : vignettes, actions sans rechargement, envoi par le script (dépôt de fichier simulé), glisser avec la poignée, enregistrement → un commit, photo en tête de liste, légende écrite. Défaut trouvé et corrigé : après mise à jour, le navigateur gardait l'ancienne feuille de style en cache (le paramètre `?v=` était la version de la crate) ; il est désormais une empreinte du contenu des fichiers statiques.
+
 ## Points à valider par Victor
 
 Réponses de Victor (13 novembre 2026) :

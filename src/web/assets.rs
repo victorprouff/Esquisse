@@ -44,6 +44,24 @@ const ASSETS: &[Asset] = &[
     },
 ];
 
+/// Short fingerprint of the embedded assets, used as `?v=` in links so that
+/// browsers fetch new files after an upgrade (they are cached for a day).
+pub fn version() -> &'static str {
+    static VERSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    VERSION.get_or_init(|| {
+        use sha2::{Digest, Sha256};
+        let mut h = Sha256::new();
+        for a in ASSETS {
+            h.update(a.bytes);
+        }
+        h.finalize()
+            .iter()
+            .take(6)
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    })
+}
+
 pub async fn serve(Path(file): Path<String>) -> Response {
     match ASSETS.iter().find(|a| a.name == file) {
         Some(a) => {

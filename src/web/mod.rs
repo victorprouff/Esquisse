@@ -226,7 +226,7 @@ impl PageCtx {
                 .unwrap_or_else(|| "Esquisse".to_string()),
             user_name: session.map(|s| s.user.name.clone()),
             csrf: session.map(|s| s.csrf.clone()).unwrap_or_default(),
-            version: env!("CARGO_PKG_VERSION"),
+            version: assets::version(),
         }
     }
 }

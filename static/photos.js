@@ -276,7 +276,7 @@
     e.preventDefault();
     dragging = handle.closest(".photo-card");
     dragging.classList.add("is-dragging");
-    handle.setPointerCapture(e.pointerId);
+    try { handle.setPointerCapture(e.pointerId); } catch (err) { /* capture is optional */ }
   });
   list.addEventListener("pointermove", function (e) {
     if (!dragging) return;
