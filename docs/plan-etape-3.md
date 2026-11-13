@@ -98,12 +98,12 @@ Validation manuelle (cadrage) : sur un vrai iPhone (Safari, photos HEIC) et un v
 
 ## À fournir ou à trancher par Victor
 
-1. **Échantillons de vraies photos** pour `tests/images/` : deux ou trois JPEG sortis de ton boîtier, réduits à environ 800 px mais **avec leurs EXIF d'origine**, sans intérêt privé. Le HEIC viendra plus tard (3.7), avec une photo d'iPhone empruntée.
-2. **« Retirer » supprime le fichier** de la série (proposé) plutôt que de le laisser dans le dossier, non publié.
+1. **Échantillons de vraies photos** pour `tests/images/` : deux ou trois JPEG sortis de ton boîtier, réduits à environ 800 px mais **avec leurs EXIF d'origine**, copiés directement dans le dossier (le chat retire les EXIF des images collées). Le HEIC viendra plus tard (3.7), avec une photo d'iPhone empruntée.
+2. **« Retirer » supprime le fichier** de la série : **validé**.
 3. **`resources` conservée** après migration (proposé), à retirer à la main une fois le thème vérifié — ou retirée par la commande.
-4. **Un seul commit par enregistrement** (texte + photos, proposé) plutôt qu'un commit par photo envoyée : historique lisible, et rien n'est publié avant « Enregistrer ».
-5. **Limites** : 50 Mo et 100 Mpx par photo, sans limite du nombre de photos par série.
-6. **`CLAUDE.md`** cite encore la branche `dev/etapes-1-2` et le plan des étapes 1-2 : à mettre à jour pour l'étape 3 (branche `dev/etape-3`, ce plan, `libheif` autorisée).
+4. **Un seul commit par enregistrement** (texte + photos) : **validé**.
+5. **Limites** : 50 Mo et 100 Mpx par photo, sans limite du nombre de photos par série : **validé pour l'instant**, ajustable.
+6. **`CLAUDE.md`** : **mis à jour** pour l'étape 3 (branche `dev/etape-3`, ce plan, `libheif` derrière la fonctionnalité `heic`, banque `tests/images/`).
 
 ## Hors périmètre
 
