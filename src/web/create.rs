@@ -91,7 +91,7 @@ fn new_page(
     let form = empty_form(ct);
     NewPage {
         ctx: PageCtx::new(state, Some(session)),
-        heading: fr::new_label(&ct.label),
+        heading: fr::new_label(&ct.label, fr::feminine(ct)),
         action: state.url(&format!("/new/{}", ct.id)),
         fields: field_views(&form, values, errors),
         has_body: false,
@@ -217,6 +217,7 @@ pub async fn submit_new(
     };
     let today = today(&state);
     let label = ct.label.clone();
+    let feminine = fr::feminine(&ct);
     let short = session.user.short_name().to_string();
     let mut created_slug = String::new();
 
@@ -245,7 +246,10 @@ pub async fn submit_new(
             Ok(Some(Prepared {
                 add: vec![PathBuf::from(&ct.folder).join(&slug).join(ENTRY_FILE)],
                 remove: Vec::new(),
-                message: format!("{short} : {} « {shown} »", fr::new_label_lower(&label)),
+                message: format!(
+                    "{short} : {} « {shown} »",
+                    fr::new_label_lower(&label, feminine)
+                ),
             }))
         })
         .await;
@@ -373,7 +377,7 @@ pub async fn show_delete(
         ctx: PageCtx::new(&state, Some(&session)),
         question: format!(
             "Supprimer définitivement {} « {title} »{what} ?",
-            fr::definite(&ct.label)
+            fr::definite(&ct.label, fr::feminine(ct))
         ),
         action: state.url(&format!("/delete/{}/{slug}", ct.id)),
         back: state.url(&target.path()),
@@ -429,7 +433,7 @@ pub async fn submit_delete(
                 remove: vec![rel.clone()],
                 message: format!(
                     "{short} : suppression {} « {title} »",
-                    fr::of_definite(&ct.label)
+                    fr::of_definite(&ct.label, fr::feminine(ct))
                 ),
             }))
         })
@@ -451,6 +455,131 @@ pub async fn submit_delete(
                 StatusCode::CONFLICT,
                 "Suppression impossible",
                 &format!("{e} Rien n'a été supprimé sur le site."),
+            )
+        }
+    }
+}
+
+#[derive(Template)]
+#[template(path = "single_create.html")]
+struct SingleCreatePage {
+    ctx: PageCtx,
+    label: String,
+    file: String,
+    action: String,
+}
+
+/// Page shown for a single page whose file does not exist yet.
+pub fn single_missing(state: &AppState, session: &Session, target: &Target) -> Response {
+    let Target::Single { single } = target else {
+        return error_page(
+            state,
+            Some(session),
+            StatusCode::NOT_FOUND,
+            "Page introuvable",
+            "",
+        );
+    };
+    render(
+        StatusCode::OK,
+        &SingleCreatePage {
+            ctx: PageCtx::new(state, Some(session)),
+            label: single.label.clone(),
+            file: single.file.clone(),
+            action: state.url(&format!("/single/{}/create", single.id)),
+        },
+    )
+}
+
+/// Text of a new single page: declared defaults, the label as title if the
+/// page has a `title` field without default. Never a draft: in Hugo, a
+/// draft `content/_index.md` removes the home page from the site.
+fn new_single_text(fields: &[Field], label: &str, today: &str) -> Result<String, TxError> {
+    use crate::content::document::YamlValue;
+    let invalid =
+        |e: crate::content::ContentError| TxError::Invalid(format!("Création impossible : {e}."));
+    let mut doc = Document::parse("---\n---\n").map_err(invalid)?;
+    for f in fields {
+        let value = default_value(f, today)
+            .or_else(|| (f.id == "title").then(|| YamlValue::Str(label.to_string())));
+        if let Some(value) = value {
+            doc.set(&f.path, &value).map_err(invalid)?;
+        }
+    }
+    Ok(doc.into_string())
+}
+
+pub async fn create_single(
+    State(state): State<AppState>,
+    Extension(session): Extension<Session>,
+    Path(id): Path<String>,
+) -> Response {
+    let contract = match load_contract(&state, &session) {
+        Ok(c) => c,
+        Err(resp) => return *resp,
+    };
+    let Some(single) = contract.single(&id).cloned() else {
+        return error_page(
+            &state,
+            Some(&session),
+            StatusCode::NOT_FOUND,
+            "Page introuvable",
+            "Cette page n'existe pas.",
+        );
+    };
+    let today = today(&state);
+    let short = session.user.short_name().to_string();
+    let rel = PathBuf::from(&single.file);
+    let site = state.repo().dir().to_path_buf();
+
+    let result = state
+        .repo()
+        .transaction(&author(&session), |dir| {
+            let path = dir.join(&rel);
+            if path.exists() {
+                // Created meanwhile (elsewhere, or a double click): just open it.
+                return Ok(None);
+            }
+            // The contract guarantees a relative path inside the site; check
+            // again that its folder exists and does not lead outside.
+            let parent_ok = path.parent().is_some_and(|p| {
+                match (std::fs::canonicalize(p), std::fs::canonicalize(&site)) {
+                    (Ok(p), Ok(s)) => p.starts_with(s),
+                    _ => false,
+                }
+            });
+            if !parent_ok {
+                return Err(TxError::Invalid(format!(
+                    "Le dossier de « {} » n'existe pas dans le site.",
+                    single.file
+                )));
+            }
+            let text = new_single_text(&single.fields, &single.label, &today)?;
+            write_atomic(&path, &text)
+                .map_err(|e| TxError::Invalid(format!("Création impossible : {e}.")))?;
+            Ok(Some(Prepared {
+                add: vec![rel.clone()],
+                remove: Vec::new(),
+                message: format!("{short} : création de la page « {} »", single.label),
+            }))
+        })
+        .await;
+
+    match result {
+        Ok(_) => {
+            tracing::info!(user = %session.user.id, single = %single.id, "page unique créée");
+            Redirect::to(&state.url(&format!("/single/{}", single.id))).into_response()
+        }
+        Err(e) => {
+            if let TxError::Repo(err) = &e {
+                tracing::error!(error = %err, "échec de la création d'une page unique");
+            }
+            error_page(
+                &state,
+                Some(&session),
+                StatusCode::CONFLICT,
+                "Création impossible",
+                &format!("{e} Rien n'a été publié."),
             )
         }
     }

@@ -124,3 +124,23 @@ async fn pages_are_light() {
     let css = app.get("/edition/static/style.css").await.body.len();
     assert!(html + css < 100 * 1024, "page de {html} + {css} octets");
 }
+
+#[tokio::test]
+async fn declared_gender_is_used_for_wording() {
+    let mut app = TestApp::new().await;
+    std::fs::write(
+        app.repo_dir().join("cms.toml"),
+        "version = 1\n[[types]]\nid = \"article\"\nlabel = \"Article\"\nfolder = \"content/series\"\ngender = \"m\"\n  [[types.fields]]\n  id = \"title\"\n  label = \"Titre\"\n  kind = \"text\"\n[[types]]\nid = \"carnet\"\nlabel = \"Article\"\nfolder = \"content\"\nexclude = [\"series\"]\n",
+    )
+    .unwrap();
+    app.login().await;
+    let body = html_unescape(&app.get("/edition/").await.body);
+    // Declared: « Nouvel article ». Not declared: the heuristic (wrong here).
+    assert!(body.contains(">Nouvel article</a>"), "{body}");
+    assert!(body.contains(">Nouvelle article</a>"), "{body}");
+    let page = app.get("/edition/delete/article/foret-de-brume").await;
+    assert!(
+        html_unescape(&page.body)
+            .contains("Supprimer définitivement l'article « Forêt de brume » ?")
+    );
+}

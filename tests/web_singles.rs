@@ -100,13 +100,67 @@ async fn singles_cannot_be_created_or_deleted() {
 }
 
 #[tokio::test]
-async fn missing_single_file_is_reported() {
+async fn missing_single_page_can_be_created() {
     let mut app = TestApp::new().await;
-    std::fs::remove_file(app.repo_dir().join("content/a-propos.md")).unwrap();
+    // The page is removed from the site elsewhere.
+    git(&app.site.elsewhere, &["rm", "-q", "content/a-propos.md"]);
+    git(&app.site.elsewhere, &["commit", "-qm", "sans à propos"]);
+    git(&app.site.elsewhere, &["push", "-q", "origin", "main"]);
     app.login().await;
+
     let index = html_unescape(&app.get("/edition/").await.body);
-    assert!(index.contains("Le fichier de cette page n'existe pas."));
-    assert!(!index.contains("href=\"/edition/single/a-propos\""));
-    let resp = app.get("/edition/single/a-propos").await;
-    assert_eq!(resp.status, StatusCode::CONFLICT);
+    assert!(
+        index.contains("Cette page n'existe pas encore : touchez-la pour la créer."),
+        "{index}"
+    );
+    assert!(index.contains("href=\"/edition/single/a-propos\""));
+
+    let page = app.get("/edition/single/a-propos").await;
+    assert_eq!(page.status, StatusCode::OK);
+    let body = html_unescape(&page.body);
+    assert!(body.contains("Cette page n'existe pas encore sur le site."));
+    assert!(body.contains("visible sur le site"));
+    assert!(body.contains(">Créer la page</button>"));
+
+    // CSRF is required.
+    let resp = app.post("/edition/single/a-propos/create", &[]).await;
+    assert_eq!(resp.status, StatusCode::FORBIDDEN);
+
+    let csrf = page.csrf();
+    let before = app.site.remote_log().len();
+    let resp = app
+        .post("/edition/single/a-propos/create", &[("csrf", &csrf)])
+        .await;
+    assert_eq!(resp.status, StatusCode::SEE_OTHER, "{}", resp.body);
+    assert_eq!(resp.location(), "/edition/single/a-propos");
+    let file = std::fs::read_to_string(app.repo_dir().join("content/a-propos.md")).unwrap();
+    // Not a draft: a draft `_index.md` would remove the home page from Hugo.
+    assert_eq!(file, "---\ntitle: \"À propos\"\n---\n");
+    let log = app.site.remote_log();
+    assert_eq!(log.len(), before + 1);
+    assert_eq!(
+        log[0],
+        "Michel Prouff <michel@example.fr>|Michel : création de la page « À propos »"
+    );
+
+    // The form opens; creating again does nothing.
+    let form = app.get("/edition/single/a-propos").await;
+    assert!(form.body.contains("name=\"f.title\" value=\"À propos\""));
+    let resp = app
+        .post("/edition/single/a-propos/create", &[("csrf", &csrf)])
+        .await;
+    assert_eq!(resp.location(), "/edition/single/a-propos");
+    assert_eq!(app.site.remote_log().len(), before + 1);
+    assert!(git(&app.repo_dir(), &["status", "--porcelain"]).is_empty());
+}
+
+#[tokio::test]
+async fn unknown_single_cannot_be_created() {
+    let mut app = TestApp::new().await;
+    app.login().await;
+    let csrf = app.csrf().await;
+    let resp = app
+        .post("/edition/single/inconnue/create", &[("csrf", &csrf)])
+        .await;
+    assert_eq!(resp.status, StatusCode::NOT_FOUND);
 }

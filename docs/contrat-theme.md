@@ -25,6 +25,7 @@ exclude = []                     # facultatif : sous-dossiers ignorés (noms)
 photos = true                    # facultatif, défaut false (gestionnaire de photos : étape 3)
 body = true                      # facultatif, défaut true : l'entrée a un texte Markdown
 sort = "date-desc"               # facultatif : "date-desc" (défaut), "date-asc", "title", "weight"
+gender = "f"                     # facultatif : genre du libellé, "m" ou "f" (voir plus bas)
 
   [[types.fields]]
   id = "title"                   # clé du front matter ; chemin pointé pour une clé imbriquée
@@ -49,6 +50,14 @@ body = true
 - Une entrée = un sous-dossier **direct** de `folder` contenant `index.md` : `<folder>/<slug>/index.md`.
 - Les sous-dossiers listés dans `exclude`, ceux qui commencent par `_` ou `.`, et les fichiers `_index.md` sont ignorés.
 - Le slug d'une nouvelle entrée est dérivé du titre : minuscules, accents retirés, caractères hors `[a-z0-9]` remplacés par `-`, tirets multiples fusionnés, 60 caractères maximum. Si le dossier existe déjà : suffixe `-2`, `-3`…
+
+### Genre du libellé (`gender`)
+
+L'interface et les messages de commit accordent les mots avec le libellé : « Nouvelle série », « de la série », « Nouvel album », « l'œuvre ». Sans `gender`, Esquisse devine : un libellé dont le dernier mot se termine par « e » est féminin, les autres masculins (élision devant une voyelle ou un « h »). La règle se trompe pour quelques mots (« article », « livre ») : déclarer alors `gender = "m"` ou `gender = "f"`. Toute autre valeur est une erreur.
+
+### Pages uniques absentes
+
+Le fichier d'une page unique (`file`) peut ne pas exister encore ; son **dossier**, lui, doit exister. La page apparaît alors dans la liste avec « Cette page n'existe pas encore » ; l'ouvrir propose « Créer la page ». Le fichier est créé avec les valeurs `default` des champs (et le libellé comme titre si un champ `title` n'a pas de défaut), **sans** `draft: true` : dans Hugo, un `content/_index.md` en brouillon fait disparaître la page d'accueil du site. La création est un commit (« Michel : création de la page « À propos » »).
 
 ### Champs (`fields`)
 
@@ -100,4 +109,6 @@ Les tables `[[shortcodes]]` doivent être **acceptées et ignorées** par le par
 
 ## Validation (`esquisse check`)
 
-Erreurs bloquantes, en français, toutes listées d'un coup (pas seulement la première) : version absente ou inconnue, `id` dupliqué, `kind` inconnu, `choice` sans `options`, `folder`/`file` hors du site ou absent (le dossier d'un type peut être vide mais doit exister), clé inconnue (pour attraper les fautes de frappe).
+Erreurs bloquantes, en français, toutes listées d'un coup (pas seulement la première) : version absente ou inconnue, `id` dupliqué, `kind` inconnu, `choice` sans `options`, `gender` autre que `"m"`/`"f"`, `folder` hors du site ou absent (le dossier d'un type peut être vide mais doit exister), `file` hors du site ou dont le dossier est absent, clé inconnue (pour attraper les fautes de frappe).
+
+Avertissement (non bloquant) : fichier d'une page unique absent — la page pourra être créée depuis l'interface.

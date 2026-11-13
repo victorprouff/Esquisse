@@ -72,7 +72,9 @@ impl Target {
     /// « la série « … » », « la page « Accueil » ».
     pub fn describe(&self, title: &str) -> String {
         match self {
-            Target::Entry { ct, .. } => format!("{} « {title} »", fr::definite(&ct.label)),
+            Target::Entry { ct, .. } => {
+                format!("{} « {title} »", fr::definite(&ct.label, fr::feminine(ct)))
+            }
             Target::Single { single } => format!("la page « {} »", single.label),
         }
     }
@@ -80,7 +82,10 @@ impl Target {
     /// « de la série « … » », « de la page « Accueil » », for commit messages.
     pub fn describe_of(&self, title: &str) -> String {
         match self {
-            Target::Entry { ct, .. } => format!("{} « {title} »", fr::of_definite(&ct.label)),
+            Target::Entry { ct, .. } => format!(
+                "{} « {title} »",
+                fr::of_definite(&ct.label, fr::feminine(ct))
+            ),
             Target::Single { single } => format!("de la page « {} »", single.label),
         }
     }

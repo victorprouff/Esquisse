@@ -130,7 +130,7 @@ pub async fn index(
             TypeSection {
                 id: ct.id.clone(),
                 label_plural: ct.label_plural.clone(),
-                new_label: fr::new_label(&ct.label),
+                new_label: fr::new_label(&ct.label, fr::feminine(ct)),
                 new_href: state.url(&format!("/new/{}", ct.id)),
                 count: entries.len(),
                 entries: entries
@@ -156,13 +156,18 @@ pub async fn index(
         .iter()
         .map(|s| {
             let info = single_info(site, s);
+            let note = if info.exists {
+                info.problem.clone()
+            } else {
+                Some("Cette page n'existe pas encore : touchez-la pour la créer.".to_string())
+            };
             SingleRow {
                 href: info
                     .problem
                     .is_none()
                     .then(|| state.url(&format!("/single/{}", s.id))),
                 label: s.label.clone(),
-                note: info.problem,
+                note,
                 locked_by: locked_by(&state, &session, &format!("single/{}", s.id)),
             }
         })

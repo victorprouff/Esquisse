@@ -7,6 +7,17 @@
 //! few words (« article », « livre »), harmless: only wording changes.
 
 use crate::content::text::fold;
+use crate::contract::{ContentType, Gender};
+
+/// Whether a type's label is feminine: the contract's `gender` if declared,
+/// otherwise the heuristic below.
+pub fn feminine(ct: &ContentType) -> bool {
+    match ct.gender {
+        Some(Gender::Feminine) => true,
+        Some(Gender::Masculine) => false,
+        None => is_feminine(&ct.label),
+    }
+}
 
 /// Whether the label is treated as feminine.
 pub fn is_feminine(label: &str) -> bool {
@@ -36,11 +47,11 @@ pub fn lower(label: &str) -> String {
 }
 
 /// « la série », « l'œuvre », « le carnet ».
-pub fn definite(label: &str) -> String {
+pub fn definite(label: &str, feminine: bool) -> String {
     let l = lower(label);
     if starts_with_vowel(label) {
         format!("l'{l}")
-    } else if is_feminine(label) {
+    } else if feminine {
         format!("la {l}")
     } else {
         format!("le {l}")
@@ -48,8 +59,8 @@ pub fn definite(label: &str) -> String {
 }
 
 /// « de la série », « de l'œuvre », « du carnet ».
-pub fn of_definite(label: &str) -> String {
-    let d = definite(label);
+pub fn of_definite(label: &str, feminine: bool) -> String {
+    let d = definite(label, feminine);
     match d.strip_prefix("le ") {
         Some(rest) => format!("du {rest}"),
         None => format!("de {d}"),
@@ -57,9 +68,9 @@ pub fn of_definite(label: &str) -> String {
 }
 
 /// « Nouvelle série », « Nouvel article », « Nouveau carnet ».
-pub fn new_label(label: &str) -> String {
+pub fn new_label(label: &str, feminine: bool) -> String {
     let l = lower(label);
-    if is_feminine(label) {
+    if feminine {
         format!("Nouvelle {l}")
     } else if starts_with_vowel(label) {
         format!("Nouvel {l}")
@@ -69,8 +80,8 @@ pub fn new_label(label: &str) -> String {
 }
 
 /// « nouvelle série », for commit messages.
-pub fn new_label_lower(label: &str) -> String {
-    let n = new_label(label);
+pub fn new_label_lower(label: &str, feminine: bool) -> String {
+    let n = new_label(label, feminine);
     let mut c = n.chars();
     match c.next() {
         Some(f) => f.to_lowercase().chain(c).collect(),
@@ -117,19 +128,35 @@ mod tests {
 
     #[test]
     fn articles_and_adjectives() {
-        assert_eq!(definite("Série"), "la série");
-        assert_eq!(definite("Œuvre"), "l'œuvre");
-        assert_eq!(definite("Carnet"), "le carnet");
-        assert_eq!(of_definite("Série"), "de la série");
-        assert_eq!(of_definite("Carnet"), "du carnet");
-        assert_eq!(of_definite("Œuvre"), "de l'œuvre");
-        assert_eq!(new_label("Série"), "Nouvelle série");
-        assert_eq!(new_label("Page"), "Nouvelle page");
-        assert_eq!(new_label("Œuvre"), "Nouvelle œuvre");
-        assert_eq!(new_label("Carnet"), "Nouveau carnet");
-        assert_eq!(new_label("Album"), "Nouvel album");
-        assert_eq!(new_label_lower("Série"), "nouvelle série");
+        assert_eq!(definite("Série", is_feminine("Série")), "la série");
+        assert_eq!(definite("Œuvre", is_feminine("Œuvre")), "l'œuvre");
+        assert_eq!(definite("Carnet", is_feminine("Carnet")), "le carnet");
+        assert_eq!(of_definite("Série", is_feminine("Série")), "de la série");
+        assert_eq!(of_definite("Carnet", is_feminine("Carnet")), "du carnet");
+        assert_eq!(of_definite("Œuvre", is_feminine("Œuvre")), "de l'œuvre");
+        assert_eq!(new_label("Série", is_feminine("Série")), "Nouvelle série");
+        assert_eq!(new_label("Page", is_feminine("Page")), "Nouvelle page");
+        assert_eq!(new_label("Œuvre", is_feminine("Œuvre")), "Nouvelle œuvre");
+        assert_eq!(new_label("Carnet", is_feminine("Carnet")), "Nouveau carnet");
+        assert_eq!(new_label("Album", is_feminine("Album")), "Nouvel album");
+        assert_eq!(
+            new_label_lower("Série", is_feminine("Série")),
+            "nouvelle série"
+        );
         assert_eq!(lower("FAQ"), "FAQ");
+    }
+
+    #[test]
+    fn declared_gender_wins() {
+        // The heuristic gets « article » wrong; the contract can fix it.
+        assert_eq!(
+            new_label("Article", is_feminine("Article")),
+            "Nouvelle article"
+        );
+        assert_eq!(new_label("Article", false), "Nouvel article");
+        assert_eq!(new_label("Livre", false), "Nouveau livre");
+        assert_eq!(of_definite("Livre", false), "du livre");
+        assert_eq!(new_label("Photo", true), "Nouvelle photo");
     }
 
     #[test]

@@ -170,7 +170,12 @@ pub async fn show_single(
 ) -> Response {
     state.refresh().await;
     match single_target(&state, &session, &id) {
-        Ok(target) => show(&state, &session, &target),
+        Ok(target) => {
+            if !state.repo().dir().join(target.rel_path()).exists() {
+                return super::create::single_missing(&state, &session, &target);
+            }
+            show(&state, &session, &target)
+        }
         Err(resp) => *resp,
     }
 }

@@ -1,0 +1,13 @@
+# attendu : [[types]] « article » : « gender » vaut « masculin » ; valeurs possibles : "m" (masculin) ou "f" (féminin)
+# attendu : [[types]] « livre » : « gender » vaut true
+version = 1
+[[types]]
+id = "article"
+label = "Article"
+folder = "content"
+gender = "masculin"
+[[types]]
+id = "livre"
+label = "Livre"
+folder = "content/series"
+gender = true

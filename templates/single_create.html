@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{{ label }}{% endblock %}
+{% block content %}
+<a class="back" href="{{ ctx.base }}/">← Retour à la liste</a>
+<h1>{{ label }}</h1>
+<p class="notice notice-warn">Cette page n'existe pas encore sur le site.</p>
+<p>Elle sera créée avec son titre et un texte vide, et sera <strong>visible sur le site</strong> dès sa création. Le formulaire s'ouvrira ensuite pour la remplir.</p>
+<form method="post" action="{{ action }}" class="form">
+  <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
+  <div class="actions">
+    <button type="submit" class="button button-primary">Créer la page</button>
+    <a class="button button-secondary" href="{{ ctx.base }}/">Annuler</a>
+  </div>
+</form>
+<p class="hint">Fichier : {{ file }}</p>
+{% endblock %}

@@ -171,3 +171,16 @@ fn shortcodes_are_accepted_and_ignored() {
     let text = "version = 1\n[[singles]]\nid = \"a\"\nlabel = \"A\"\nfile = \"content/_index.md\"\n[[shortcodes]]\nid = \"galerie\"\nlabel = \"Galerie\"\nformat = \"n'importe quoi\"\n";
     contract::parse(text, &site, Path::new("cms.toml")).unwrap();
 }
+
+#[test]
+fn gender_is_optional_and_parsed() {
+    let (_tmp, site) = site_copy();
+    let text = "version = 1\n[[types]]\nid = \"a\"\nlabel = \"Livre\"\nfolder = \"content\"\ngender = \"m\"\n[[types]]\nid = \"b\"\nlabel = \"Photo\"\nfolder = \"content/series\"\ngender = \"f\"\n[[types]]\nid = \"c\"\nlabel = \"Série\"\nfolder = \"content/series\"\n";
+    let c = contract::parse(text, &site, Path::new("cms.toml"))
+        .unwrap()
+        .contract;
+    use esquisse::contract::Gender;
+    assert_eq!(c.types[0].gender, Some(Gender::Masculine));
+    assert_eq!(c.types[1].gender, Some(Gender::Feminine));
+    assert_eq!(c.types[2].gender, None);
+}

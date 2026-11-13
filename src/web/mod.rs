@@ -291,6 +291,7 @@ pub fn router(state: AppState) -> Router {
             &p("/delete/{type_id}/{slug}"),
             get(create::show_delete).post(create::submit_delete),
         )
+        .route(&p("/single/{id}/create"), post(create::create_single))
         .route(
             &p("/single/{id}"),
             get(edit::show_single).post(edit::submit_single),

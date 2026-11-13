@@ -33,7 +33,17 @@ pub struct ContentType {
     pub photos: bool,
     pub body: bool,
     pub sort: Sort,
+    /// Grammatical gender of the label, if declared (otherwise guessed).
+    pub gender: Option<Gender>,
     pub fields: Vec<Field>,
+}
+
+/// Grammatical gender of a type label, used to agree French wording
+/// (« Nouvelle série », « Nouvel album »).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gender {
+    Masculine,
+    Feminine,
 }
 
 /// A single page at a fixed location.
@@ -315,6 +325,7 @@ const TYPE_KEYS: &[&str] = &[
     "photos",
     "body",
     "sort",
+    "gender",
     "fields",
 ];
 const SINGLE_KEYS: &[&str] = &["id", "label", "file", "body", "fields"];
@@ -514,6 +525,18 @@ impl Validator<'_> {
                 Sort::DateDesc
             }
         };
+        let gender = match t.get("gender") {
+            None => None,
+            Some(Value::String(g)) if g == "m" => Some(Gender::Masculine),
+            Some(Value::String(g)) if g == "f" => Some(Gender::Feminine),
+            Some(other) => {
+                self.err(format!(
+                    "{place} : « gender » vaut {} ; valeurs possibles : \"m\" (masculin) ou \"f\" (féminin)",
+                    display_value(other)
+                ));
+                None
+            }
+        };
         let folder = folder.and_then(|f| self.site_path(&f, place, "folder", true));
         let fields = self.fields(t, place, photos);
         let (id, label, folder) = (id?, label?, folder?);
@@ -527,6 +550,7 @@ impl Validator<'_> {
             photos,
             body,
             sort,
+            gender,
             fields,
         })
     }

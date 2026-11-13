@@ -49,7 +49,7 @@
     {% for s in singles %}
     <li>
       {% if let Some(href) = s.href %}
-      <a class="entry" href="{{ href }}"><span class="entry-title">{{ s.label }}</span>{% if let Some(who) = s.locked_by %}<span class="badge badge-locked">{{ who }}</span>{% endif %}</a>
+      <a class="entry" href="{{ href }}"><span class="entry-title">{{ s.label }}</span>{% if let Some(who) = s.locked_by %}<span class="badge badge-locked">{{ who }}</span>{% endif %}{% if let Some(note) = s.note %}<span class="entry-note">{{ note }}</span>{% endif %}</a>
       {% else %}
       <div class="entry entry-disabled">
         <span class="entry-title">{{ s.label }}</span>

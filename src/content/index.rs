@@ -205,7 +205,7 @@ pub fn single_info(site: &Path, single: &Single) -> SingleInfo {
         problem: None,
     };
     if !info.exists {
-        info.problem = Some("Le fichier de cette page n'existe pas.".to_string());
+        // Not a problem: the page can be created from the interface.
         return info;
     }
     match std::fs::read_to_string(&path).map_err(|e| e.to_string()) {

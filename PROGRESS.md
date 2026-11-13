@@ -122,17 +122,17 @@ Réponses de Victor (13 novembre 2026) :
 
 1. **Retrait d'un commit local non poussé** (2.3) : **validé**.
 2. **Deux boutons pour une entrée publiée** (2.2) : **un seul bouton** demandé. Fait : brouillon → « Enregistrer » + « Publier » ; entrée publiée → « Publier les modifications » seul.
-3. **Page unique dont le fichier est absent** (1.5) : expliqué à Victor, en attente de sa décision. `contrat-theme.md` en fait une erreur bloquante, le plan prévoit d'afficher sa « présence » ; choix actuel : avertissement (`check` le signale, la liste affiche « Le fichier de cette page n'existe pas », pas de création automatique).
+3. **Page unique dont le fichier est absent** (1.5) : **décidé — proposer de la créer.** Fait : la liste affiche « Cette page n'existe pas encore : touchez-la pour la créer » ; la page explique qu'elle sera visible dès sa création, puis « Créer la page » écrit le fichier (défauts des champs, libellé comme titre), commite (« Michel : création de la page « À propos » ») et ouvre le formulaire. Pas de `draft: true` : vérifié avec Hugo 0.169, un `content/_index.md` en brouillon supprime la page d'accueil du site publié. `contrat-theme.md` mis à jour (avertissement au lieu d'erreur, section « Pages uniques absentes »).
 4. **Adresse IP derrière le proxy** (1.7) : sans souci pour l'infrastructure de Victor (tout derrière Traefik) ; **documenté** dans le README (« Notes de déploiement ») pour les usages futurs en open source.
 5. **Fuseau horaire** (2.4, 2.5) : noté ; `TZ=Europe/Paris` documenté dans le README, à reprendre dans l'image Docker (étape 6).
-6. **Accord en genre des libellés** (1.8) : expliqué à Victor, en attente de sa décision (garder l'heuristique, ou ajouter une clé facultative `gender` au contrat).
+6. **Accord en genre des libellés** (1.8) : **décidé — clé facultative `gender`.** Fait : `gender = "m"` ou `"f"` sur un `[[types]]` ; sans elle, l'heuristique reste utilisée. Valeur inconnue = erreur de validation. `contrat-theme.md` mis à jour (section « Genre du libellé »).
 7. **Validation sur vrais téléphones** : d'accord, à faire.
 
 ## Résumé de fin de session
 
 ### Ce qui marche
 
-Étapes 1 et 2 terminées, chacune avec ses tests ; **165 tests** passent (`cargo test`), `cargo fmt` et `cargo clippy --all-targets -- -D warnings` sont propres. Rien n'a été poussé ; tout est sur la branche `dev/etapes-1-2`.
+Étapes 1 et 2 terminées, chacune avec ses tests ; **169 tests** passent (`cargo test`), `cargo fmt` et `cargo clippy --all-targets -- -D warnings` sont propres. Rien n'a été poussé ; tout est sur la branche `dev/etapes-1-2`.
 
 - **Ligne de commande** : `esquisse serve`, `hash-password` (deux saisies sans écho, ou une ligne sur l'entrée standard), `secret`, `check` (configuration + dépôt + contrat, toutes les erreurs d'un coup ; `check --site <dossier>` pour le contrat seul).
 - **Configuration** par variables d'environnement (+ variantes `_FILE`), erreurs toutes listées en français, secrets jamais affichés.
@@ -172,5 +172,4 @@ Puis ouvrir <http://localhost:8080/edition/>, se connecter avec `michel` et le m
 ### Ce qui reste (hors périmètre de cette session)
 
 - Étape 3 (photos : envoi, réduction, EXIF, champ `photos`, migration du thème « galerie »), étape 4 (aperçu Hugo), étape 5 (éditeur Markdown, blocs Photo et Galerie), étape 6 (historique et annulation, image Docker, documentation d'installation). Pistes notées pour l'étape 3 : l'en-tête `X-CSRF-Token` est déjà accepté pour les envois en JavaScript ; `photos` et `cover` sont déjà réservés par le contrat et préservés par l'éditeur.
-- Les points 3 et 6 de la section « Points à valider par Victor » ci-dessus.
 - Essais sur de vrais téléphones.
