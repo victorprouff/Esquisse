@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-13 (étape 3.4)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-13 (étape 3.5)
 
 ## État des étapes
 
@@ -24,7 +24,7 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 3.2 Traitement d'une image | fait | |
 | 3.3 Envoi et fichiers en attente | fait | |
 | 3.4 Gestionnaire de photos | fait | |
-| 3.5 Date depuis les EXIF | à faire | |
+| 3.5 Date depuis les EXIF | fait | |
 | 3.6 Migration du thème « galerie » | à faire | |
 | 3.7 HEIC | à faire | |
 
@@ -145,6 +145,8 @@ _(quoi, pourquoi, alternative écartée)_
 - **Gestionnaire de photos sans JavaScript** (3.4) : l'état (ordre, titres, légendes, photos en attente, couverture) voyage dans des champs cachés du formulaire (`ph.src`, `ph.pending`, `ph.title`, `ph.caption` répétés dans l'ordre, `ph.cover`, `ph.state`). Chaque action (« ↑ », « ↓ », « Couverture », « Retirer », « Ajouter à la série ») est un bouton du formulaire : le serveur applique l'action et réaffiche la page, **toute la saisie conservée**, sans rien enregistrer ; l'adresse se termine par `#photos` pour revenir à la section. Un bouton « par défaut » invisible en tête de formulaire fait qu'Entrée dans un champ enregistre au lieu de déclencher la première action photo.
 - **Enregistrement** (3.4) : l'ordre, les titres, les légendes et la couverture viennent de cet état ; les photos en attente sont copiées dans le dossier (renommées si besoin, la couverture suit) ; les photos **retirées** de la liste voient leur fichier supprimé (`git rm`, toujours dans l'historique) ; les fichiers du dossier hors liste ne sont jamais touchés ; les clés non gérées d'une photo (`alt`…) sont conservées. Une `cover` qui désigne un fichier hors liste (anciennes séries) est conservée telle quelle. Commit : « … (2 photos ajoutées, 1 photo retirée) ». Une photo en attente non mentionnée par le formulaire (envoyée depuis un autre onglet) est ajoutée à la fin plutôt qu'oubliée.
 - **Script `photos.js`** (3.4), facultatif, servi par le binaire (compatible CSP) : envoi photo par photo avec barre de progression et bouton « Réessayer » en cas d'échec, envois successifs (un à la fois, pour ne pas saturer la 4G), dépôt de fichiers sur la section, actions sans rechargement, réordonnancement en glissant une poignée « ⠿ » (souris ou doigt, `pointer events`) en plus de « ↑/↓ ». Retirer une photo en attente prévient le serveur pour l'effacer de l'attente. Choix : une poignée plutôt qu'un appui long sur la photo, plus fiable au doigt (pas de conflit avec le défilement) — à valider sur vrai téléphone.
+
+- **Date d'après les EXIF** (3.5) : `default = "exif"` est désormais distinct de `"today"` dans le contrat (les deux donnent la date du jour à la création). Pour une entrée **en brouillon** de ce type, la date affichée devient la date de prise de vue **la plus ancienne** des photos en attente, **si elle est antérieure** à la date actuelle (typiquement le jour de la création) ; un texte d'aide l'explique sous le champ. Rien n'est écrit tant qu'on n'enregistre pas. Le script fait de même dès qu'une photo arrive (date de prise de vue renvoyée par le serveur), sauf si l'utilisateur a déjà modifié la date. Pas de proposition pour une entrée publiée, ni si la date est déjà plus ancienne que les photos. Écart avec le plan (« date non modifiée à la main ») : cette information n'est pas conservée ; la règle « seulement si plus ancienne » s'en approche sans rien stocker.
 
 ## Points à valider par Victor
 

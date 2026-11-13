@@ -32,7 +32,7 @@ fn fixture_contract_is_valid() {
     let date = serie.fields.iter().find(|f| f.id == "date").unwrap();
     assert_eq!(date.kind, FieldKind::Date);
     assert!(date.required);
-    assert_eq!(date.default, Some(FieldDefault::Today));
+    assert_eq!(date.default, Some(FieldDefault::Exif));
     let toot = serie.fields.last().unwrap();
     assert_eq!(toot.path, ["fediverse", "tootId"]);
 

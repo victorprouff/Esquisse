@@ -113,8 +113,11 @@ pub struct ChoiceOption {
 /// Default value of a field at entry creation.
 #[derive(Debug, Clone, PartialEq)]
 pub enum FieldDefault {
-    /// Today's date (`"today"`, and `"exif"` until photos exist).
+    /// Today's date (`"today"`).
     Today,
+    /// Date of the shot of the oldest photo (`"exif"`): today at creation,
+    /// then proposed from the photos added to a draft.
+    Exif,
     Text(String),
     Int(i64),
     Bool(bool),
@@ -816,9 +819,8 @@ impl Validator<'_> {
             None
         };
         match (kind, value) {
-            (FieldKind::Date, Value::String(s)) if s == "today" || s == "exif" => {
-                Some(FieldDefault::Today)
-            }
+            (FieldKind::Date, Value::String(s)) if s == "today" => Some(FieldDefault::Today),
+            (FieldKind::Date, Value::String(s)) if s == "exif" => Some(FieldDefault::Exif),
             (FieldKind::Date, Value::String(s)) if is_iso_date(s) => {
                 Some(FieldDefault::Text(s.clone()))
             }

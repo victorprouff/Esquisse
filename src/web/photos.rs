@@ -111,7 +111,8 @@ fn json(status: StatusCode, body: String) -> Response {
 /// Result of one uploaded file.
 struct Uploaded {
     original: String,
-    result: Result<String, String>,
+    /// Final name and shooting date, or the error.
+    result: Result<(String, Option<String>), String>,
 }
 
 /// Reads a file field, refusing anything above the size limit without
@@ -242,7 +243,7 @@ pub async fn upload(
 
     for u in &uploaded {
         match &u.result {
-            Ok(n) => {
+            Ok((n, _)) => {
                 tracing::info!(user = %session.user.id, target = %target.path(), photo = %n, "photo en attente")
             }
             Err(e) => {
@@ -254,13 +255,18 @@ pub async fn upload(
     if wants_json {
         return match uploaded.first() {
             Some(Uploaded {
-                result: Ok(name), ..
+                result: Ok((name, taken)),
+                ..
             }) => json(
                 StatusCode::OK,
                 format!(
-                    r#"{{"ok":true,"name":{},"thumb":{}}}"#,
+                    r#"{{"ok":true,"name":{},"thumb":{},"taken":{}}}"#,
                     json_str(name),
-                    json_str(&thumb_url(&state, &target, name, true, 320))
+                    json_str(&thumb_url(&state, &target, name, true, 320)),
+                    taken
+                        .as_deref()
+                        .map(json_str)
+                        .unwrap_or_else(|| "null".to_string())
                 ),
             ),
             Some(Uploaded { result: Err(e), .. }) => json(
@@ -318,7 +324,7 @@ async fn process_and_store(
     original: &str,
     bytes: Vec<u8>,
     settings: images::Settings,
-) -> Result<String, String> {
+) -> Result<(String, Option<String>), String> {
     let Ok(_permit) = state.image_slots().acquire().await else {
         return Err("Traitement des photos indisponible.".to_string());
     };
@@ -328,11 +334,13 @@ async fn process_and_store(
         .map_err(|e| e.to_string())?;
     let wanted = images::clean_name(original);
     let dir = dir.to_path_buf();
+    let taken = processed.taken.map(|d| d.format("%Y-%m-%d").to_string());
     state
         .pending()
         .add(key, &wanted, &processed.jpeg, |n| {
             n == ENTRY_FILE || dir.join(n).exists()
         })
+        .map(|name| (name, taken))
         .map_err(|e| {
             tracing::error!(error = %e, "écriture d'une photo en attente impossible");
             "Enregistrement temporaire de la photo impossible (espace disque ?).".to_string()

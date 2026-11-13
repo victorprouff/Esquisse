@@ -20,6 +20,33 @@
   var queue = [];
   var busy = false;
 
+  /* Date proposée d'après les photos (brouillons dont la date vaut « exif »). */
+  var dateField = section.getAttribute("data-exif-field")
+    ? document.getElementById(section.getAttribute("data-exif-field"))
+    : null;
+  var dateTouched = false;
+  if (dateField) {
+    dateField.addEventListener("input", function () { dateTouched = true; });
+  }
+  var MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet",
+    "août", "septembre", "octobre", "novembre", "décembre"];
+  function proposeDate(taken) {
+    if (!dateField || dateTouched || !taken) return;
+    if (dateField.value && taken >= dateField.value) return;
+    dateField.value = taken;
+    var hint = dateField.parentNode.querySelector("[data-exif-hint]");
+    if (!hint) {
+      hint = document.createElement("p");
+      hint.className = "hint";
+      hint.setAttribute("data-exif-hint", "");
+      dateField.insertAdjacentElement("afterend", hint);
+    }
+    var p = taken.split("-");
+    var day = p[2] === "01" ? "1er" : String(parseInt(p[2], 10));
+    hint.textContent = "Date proposée d'après vos photos : prise de vue la plus ancienne, le "
+      + day + " " + MONTHS[parseInt(p[1], 10) - 1] + " " + p[0] + ". Modifiez-la si besoin.";
+  }
+
   function refresh() {
     var cards = list.querySelectorAll(".photo-card");
     var count = section.querySelector("[data-photo-count]");
@@ -150,6 +177,7 @@
       try { data = JSON.parse(xhr.responseText); } catch (e) { data = null; }
       if (data && data.ok) {
         list.appendChild(newCard(data.name, data.thumb));
+        proposeDate(data.taken);
         job.row.remove();
         refresh();
       } else {

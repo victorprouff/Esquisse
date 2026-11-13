@@ -1,7 +1,7 @@
 {# Photo manager; expects `photos` (Option<PhotoSection>), `readonly`, `ctx`, `action`.
    Every control is a plain form button: it works without JavaScript. #}
 {% if let Some(ph) = photos %}
-<section class="photos" id="photos" data-upload-url="{{ ph.upload_url }}" data-csrf="{{ ctx.csrf }}" data-thumb-base="{{ ctx.base }}">
+<section class="photos" id="photos" data-upload-url="{{ ph.upload_url }}" data-csrf="{{ ctx.csrf }}"{% if let Some(f) = exif_field %} data-exif-field="{{ f }}"{% endif %}>
   <h2>Photos <span class="count">(<span data-photo-count>{{ ph.items.len() }}</span>)</span></h2>
   {% if let Some(problem) = ph.problem %}
   <p class="notice notice-warn">{{ problem }}</p>

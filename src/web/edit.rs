@@ -34,6 +34,9 @@ pub struct EditPage {
     pub error: Option<String>,
     pub lock: Option<LockView>,
     pub photos: Option<PhotoSection>,
+    /// HTML id of the date field the script may fill from the photos'
+    /// shooting date (draft entries whose field defaults to `exif`).
+    pub exif_field: Option<String>,
 }
 
 /// A photo in the photo manager.
@@ -131,6 +134,23 @@ pub fn edit_page(
     page: PageState<'_>,
 ) -> EditPage {
     let title = title_of(&loaded.doc, target);
+    let mut values = page.values.clone();
+    let proposal = if page.readonly {
+        None
+    } else {
+        propose_exif_date(state, session, target, loaded, &mut values)
+    };
+    let mut fields = field_views(&loaded.form, &values, page.errors);
+    let exif_field =
+        exif_date_field(target, loaded).map(|f| format!("f-{}", f.id.replace('.', "-")));
+    if let Some((id, date)) = &proposal {
+        if let Some(view) = fields.iter_mut().find(|v| &v.html_id == id) {
+            view.hint = Some(format!(
+                "Date proposée d'après vos photos : prise de vue la plus ancienne, le {}. Modifiez-la si besoin.",
+                super::fr::human_date(date)
+            ));
+        }
+    }
     EditPage {
         ctx: PageCtx::new(state, Some(session)),
         heading: title,
@@ -141,9 +161,10 @@ pub fn edit_page(
             Target::Entry { ct, slug } => Some(state.url(&format!("/delete/{}/{slug}", ct.id))),
             Target::Single { .. } => None,
         },
-        fields: field_views(&loaded.form, page.values, page.errors),
+        fields,
         has_body: loaded.form.has_body(),
-        body_value: page.values.body.clone(),
+        body_value: values.body.clone(),
+        exif_field,
         readonly: page.readonly,
         notice: page.notice,
         error: page.error,
@@ -819,4 +840,61 @@ fn submitted_photos(
         .map(|k| state.pending().list(&k))
         .unwrap_or_default();
     Some(form.with_pending(&pending))
+}
+
+/// The `date` field of a draft photo entry declared with `default = "exif"`.
+fn exif_date_field<'a>(target: &'a Target, loaded: &Loaded) -> Option<&'a crate::contract::Field> {
+    let Target::Entry { ct, .. } = target else {
+        return None;
+    };
+    if !ct.photos || !loaded.doc.summary().draft {
+        return None;
+    }
+    ct.fields.iter().find(|f| {
+        f.kind == crate::contract::FieldKind::Date
+            && f.default == Some(crate::contract::FieldDefault::Exif)
+    })
+}
+
+/// Oldest shooting date (`AAAA-MM-JJ`) of the user's pending photos.
+pub fn oldest_pending_date(state: &AppState, session: &Session, target: &Target) -> Option<String> {
+    let key = super::photos::pending_key(target, session)?;
+    state
+        .pending()
+        .list(&key)
+        .iter()
+        .filter_map(|n| state.pending().path(&key, n))
+        .filter_map(|p| {
+            // EXIF sits at the start of the files Esquisse writes.
+            use std::io::Read;
+            let mut head = Vec::new();
+            std::fs::File::open(p)
+                .ok()?
+                .take(256 * 1024)
+                .read_to_end(&mut head)
+                .ok()?;
+            crate::images::exif::read_kept(&head).taken
+        })
+        .min()
+        .map(|d| d.format("%Y-%m-%d").to_string())
+}
+
+/// Pre-fills the date of a draft with the oldest shooting date of the
+/// photos being added, when it is earlier than the date shown (which is
+/// typically the creation day). Returns the field's HTML id and the date.
+fn propose_exif_date(
+    state: &AppState,
+    session: &Session,
+    target: &Target,
+    loaded: &Loaded,
+    values: &mut FormValues,
+) -> Option<(String, String)> {
+    let field = exif_date_field(target, loaded)?;
+    let oldest = oldest_pending_date(state, session, target)?;
+    let current = values.get(&field.id).to_string();
+    if !current.is_empty() && oldest.as_str() >= current.as_str() {
+        return None;
+    }
+    values.fields.insert(field.id.clone(), oldest.clone());
+    Some((format!("f-{}", field.id.replace('.', "-")), oldest))
 }

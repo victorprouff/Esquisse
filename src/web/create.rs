@@ -145,7 +145,7 @@ fn display_default(v: &crate::content::document::YamlValue) -> String {
 fn default_value(field: &Field, today: &str) -> Option<crate::content::document::YamlValue> {
     use crate::content::document::YamlValue;
     Some(match field.default.as_ref()? {
-        FieldDefault::Today => YamlValue::Date(today.to_string()),
+        FieldDefault::Today | FieldDefault::Exif => YamlValue::Date(today.to_string()),
         FieldDefault::Text(s) => match field.kind {
             FieldKind::Date => YamlValue::Date(s.clone()),
             FieldKind::Textarea => YamlValue::Text(s.clone()),
