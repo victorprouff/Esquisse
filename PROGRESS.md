@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-13 (étape 3.6)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-13 (étape 3.7)
 
 ## État des étapes
 
@@ -20,13 +20,13 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 2.4 Créer et supprimer | fait | 197b13f |
 | 2.5 Verrou d'édition | fait | a5851b5 |
 | 2.6 Pages uniques | fait | 45cca5f |
-| 3.1 Champ `photos` sans perte | fait | |
-| 3.2 Traitement d'une image | fait | |
-| 3.3 Envoi et fichiers en attente | fait | |
-| 3.4 Gestionnaire de photos | fait | |
-| 3.5 Date depuis les EXIF | fait | |
-| 3.6 Migration du thème « galerie » | fait | |
-| 3.7 HEIC | à faire | |
+| 3.1 Champ `photos` sans perte | fait | d8b8bdd |
+| 3.2 Traitement d'une image | fait | e485c09 |
+| 3.3 Envoi et fichiers en attente | fait | b3f179c |
+| 3.4 Gestionnaire de photos | fait | b1087ae |
+| 3.5 Date depuis les EXIF | fait | 512bdaa |
+| 3.6 Migration du thème « galerie » | fait | 193c571 |
+| 3.7 HEIC | en attente (libheif-dev à installer, échantillon HEIC à trouver) | |
 
 ## Décisions prises en autonomie
 
@@ -172,7 +172,7 @@ Réponses de Victor (13 novembre 2026) :
 
 ### Ce qui marche
 
-Étapes 1 et 2 terminées, chacune avec ses tests ; **169 tests** passent (`cargo test`), `cargo fmt` et `cargo clippy --all-targets -- -D warnings` sont propres. Rien n'a été poussé ; tout est sur la branche `dev/etapes-1-2`.
+Étapes 1 et 2 terminées, chacune avec ses tests ; **169 tests** passaient en fin d'étape 2 (`cargo test`), `cargo fmt` et `cargo clippy --all-targets -- -D warnings` sont propres. Rien n'a été poussé ; tout est sur la branche `dev/etapes-1-2`.
 
 - **Ligne de commande** : `esquisse serve`, `hash-password` (deux saisies sans écho, ou une ligne sur l'entrée standard), `secret`, `check` (configuration + dépôt + contrat, toutes les erreurs d'un coup ; `check --site <dossier>` pour le contrat seul).
 - **Configuration** par variables d'environnement (+ variantes `_FILE`), erreurs toutes listées en français, secrets jamais affichés.
@@ -208,6 +208,17 @@ cargo run -- serve
 ```
 
 Puis ouvrir <http://localhost:8080/edition/>, se connecter avec `michel` et le mot de passe choisi, modifier une série, et regarder le résultat avec `git -C /tmp/site-essai log -p -1`. Pour tester le push, utiliser `GIT_REPO=/chemin/vers/un/depot.git` (dépôt nu local) avec `DATA_DIR=/tmp/esquisse-data` au lieu de `SITE_DIR`. Pour voir le verrou, se connecter avec un second compte dans une fenêtre de navigation privée.
+
+### Étape 3 (photos) — état au 13 novembre 2026
+
+Sous-étapes 3.1 à 3.6 terminées, critère de l'étape (`tests/e2e_photos.rs`) vérifié, **215 tests** verts, branche `dev/etape-3` (non fusionnée, non poussée). Le parcours « créer une série complète » fonctionne : création, envoi (formulaire simple ou script avec progression), réduction et nettoyage des EXIF, ordre (boutons ou glisser), couverture, titres et légendes, retrait, date proposée, publication en un commit.
+
+Pour essayer à la main : comme pour les étapes 1-2, plus `DATA_DIR` (ex. `/tmp/esquisse-data`) ; migrer d'abord une copie du site avec `esquisse migrate-photos <copie>`.
+
+Reste :
+- **3.7 HEIC** : installer `libheif-dev` et `libheif-plugin-libde265` (`sudo apt install …`), et trouver une photo d'iPhone. D'ici là, un HEIC est refusé avec un message clair. À noter : Safari sur iPhone convertit en général les photos en JPEG à l'envoi avec ce type de champ, ce qui couvre déjà une bonne partie des cas.
+- Appliquer la migration du thème à ton vrai dépôt (procédure ci-dessus, section « Décisions », 3.6).
+- Essais sur vrais téléphones (envoi depuis la photothèque, glisser au doigt).
 
 ### Ce qui reste (hors périmètre de cette session)
 
