@@ -349,3 +349,133 @@ impl TestApp {
         self.get("/edition/").await.csrf()
     }
 }
+
+// ---------------------------------------------------------------- Test images
+
+use esquisse::images::exif::{ExifData, ExifValue, insert_app1};
+
+/// A gradient image, so that orientation can be checked from the pixels:
+/// the top-left corner is dark, the right edge is red.
+pub fn gradient(w: u32, h: u32) -> image::RgbImage {
+    image::RgbImage::from_fn(w, h, |x, y| {
+        image::Rgb([(x * 255 / w.max(1)) as u8, (y * 255 / h.max(1)) as u8, 40])
+    })
+}
+
+/// EXIF with everything a phone or camera writes, including what must
+/// disappear (GPS, serial numbers, software).
+pub fn full_exif(orientation: u16, taken: &str) -> ExifData {
+    ExifData {
+        ifd0: vec![
+            (0x010F, ExifValue::Ascii("FUJIFILM".into())),
+            (0x0110, ExifValue::Ascii("X-T5".into())),
+            (0x0112, ExifValue::Short(vec![orientation])),
+            (0x0131, ExifValue::Ascii("Logiciel secret 1.0".into())),
+            (0x013B, ExifValue::Ascii("Auteur Privé".into())),
+        ],
+        exif: vec![
+            (0x829A, ExifValue::Rational(vec![(1, 250)])),
+            (0x829D, ExifValue::Rational(vec![(28, 10)])),
+            (0x8827, ExifValue::Short(vec![400])),
+            (0x9003, ExifValue::Ascii(taken.into())),
+            (0x920A, ExifValue::Rational(vec![(56, 1)])),
+            (0xA431, ExifValue::Ascii("SERIE-BOITIER-123".into())),
+            (0xA434, ExifValue::Ascii("XF56mmF1.2 R".into())),
+            (0xA435, ExifValue::Ascii("SERIE-OBJECTIF-456".into())),
+        ],
+        gps: vec![
+            (0x0001, ExifValue::Ascii("N".into())),
+            (0x0002, ExifValue::Rational(vec![(48, 1), (51, 1), (2, 1)])),
+            (0x0003, ExifValue::Ascii("E".into())),
+            (0x0004, ExifValue::Rational(vec![(2, 1), (21, 1), (7, 1)])),
+        ],
+    }
+}
+
+/// A JPEG of `w`×`h` pixels, with the given EXIF (if any).
+pub fn jpeg(w: u32, h: u32, exif: Option<&ExifData>) -> Vec<u8> {
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 90)
+        .encode_image(&gradient(w, h))
+        .unwrap();
+    match exif {
+        Some(e) => insert_app1(&out, &e.to_app1()),
+        None => out,
+    }
+}
+
+/// A PNG with transparency.
+pub fn png_with_alpha(w: u32, h: u32) -> Vec<u8> {
+    let img = image::RgbaImage::from_fn(w, h, |x, _| {
+        image::Rgba([10, 20, 30, if x < w / 2 { 0 } else { 255 }])
+    });
+    let mut out = Vec::new();
+    image::DynamicImage::ImageRgba8(img)
+        .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .unwrap();
+    out
+}
+
+/// A lossless WebP.
+pub fn webp(w: u32, h: u32) -> Vec<u8> {
+    let img = image::DynamicImage::ImageRgb8(gradient(w, h)).to_rgba8();
+    let mut out = Vec::new();
+    image::codecs::webp::WebPEncoder::new_lossless(&mut out)
+        .encode(img.as_raw(), w, h, image::ExtendedColorType::Rgba8)
+        .unwrap();
+    out
+}
+
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = 0xFFFF_FFFFu32;
+    for &b in bytes {
+        crc ^= u32::from(b);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
+}
+
+/// A PNG header announcing `w`×`h` pixels, with no real pixel data:
+/// a "decompression bomb" that must be refused before decoding.
+pub fn png_bomb(w: u32, h: u32) -> Vec<u8> {
+    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
+    let mut ihdr = b"IHDR".to_vec();
+    ihdr.extend(w.to_be_bytes());
+    ihdr.extend(h.to_be_bytes());
+    ihdr.extend([8, 2, 0, 0, 0]);
+    out.extend(13u32.to_be_bytes());
+    out.extend(&ihdr);
+    out.extend(crc32(&ihdr).to_be_bytes());
+    // A tiny (and wrong) IDAT, then IEND: enough for a header reader.
+    for (name, data) in [
+        (&b"IDAT"[..], &b"\x78\x9c\x03\x00\x00\x00\x00\x01"[..]),
+        (b"IEND", b""),
+    ] {
+        let mut chunk = name.to_vec();
+        chunk.extend_from_slice(data);
+        out.extend((data.len() as u32).to_be_bytes());
+        out.extend(&chunk);
+        out.extend(crc32(&chunk).to_be_bytes());
+    }
+    out
+}
+
+/// A real photo from `tests/images/`, or `None` (with a message) if absent.
+pub fn real_photo(name: &str) -> Option<Vec<u8>> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/images")
+        .join(name);
+    match std::fs::read(&path) {
+        Ok(b) => Some(b),
+        Err(_) => {
+            eprintln!("photo de test absente ({}) : test ignoré", path.display());
+            None
+        }
+    }
+}

@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-13 (étape 3.1)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-13 (étape 3.2)
 
 ## État des étapes
 
@@ -21,7 +21,7 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 2.5 Verrou d'édition | fait | a5851b5 |
 | 2.6 Pages uniques | fait | 45cca5f |
 | 3.1 Champ `photos` sans perte | fait | |
-| 3.2 Traitement d'une image | à faire | |
+| 3.2 Traitement d'une image | fait | |
 | 3.3 Envoi et fichiers en attente | à faire | |
 | 3.4 Gestionnaire de photos | à faire | |
 | 3.5 Date depuis les EXIF | à faire | |
@@ -128,6 +128,13 @@ _(quoi, pourquoi, alternative écartée)_
 - **Écriture de `photos`** (3.1) : nouvelle variante `YamlValue::Records` (liste de tables en style bloc). Les valeurs simples sont écrites sans guillemets quand c'est sans ambiguïté (`src: DSCF1262.jpeg`, `title: Face à face`), entre guillemets sinon ; les clés non gérées d'une photo (`alt`…) sont gardées, leur valeur réécrite en style « en ligne » si elle est complexe (seule réécriture : le bloc `photos` ne contient normalement que des valeurs simples).
 - **`cover`** (3.1) : écrite seulement quand l'utilisateur choisit une couverture ; « aucune couverture choisie » retire la clé (le thème prend alors la première photo). Écart avec le plan, qui retirait aussi `cover` quand elle désigne la première photo : cela aurait effacé des `cover` écrites à la main (ex. `foret-de-brume`) sans action de l'utilisateur.
 - **`src` d'une photo** (3.1) : un nom de fichier simple (pas de `/`, pas de `..`, pas de fichier caché), sinon la liste est jugée invalide et le gestionnaire passe en lecture seule.
+
+- **Traitement d'une image** (3.2) : module `images`. Format reconnu à la signature ; taille (50 Mo) et nombre de pixels (100 M, lu dans l'en-tête **avant** décodage) vérifiés ; orientation EXIF appliquée ; grand côté ramené à `IMAGE_MAX_EDGE` par Lanczos3 (`fast_image_resize`), jamais agrandi ; JPEG à `IMAGE_QUALITY` ; transparence posée sur du blanc. Dépendances : `image` (jpeg, png, webp), `fast_image_resize`, `kamadak-exif` — toutes pur Rust, versions limitées par `rust-version = 1.85`.
+- **EXIF reconstruits** (3.2) : le segment EXIF de sortie est écrit par Esquisse (`images::exif`, petit écrivain TIFF) avec une liste blanche — marque, modèle, vitesse, ouverture, programme, ISO, date et fuseau de prise de vue, correction d'exposition, focale (et équivalent 24×36), marque et modèle d'objectif — plus `Orientation = 1`. GPS, numéros de série, logiciel, auteur, miniature, XMP et bloc Photoshop/IPTC disparaissent par construction. Vérifié sur les vraies photos X-S20 de `tests/images/`.
+- **Profil de couleur conservé** (3.2) : écart avec le plan, qui prévoyait « profil sRGB ». Convertir vers sRGB demande un moteur de gestion des couleurs ; supprimer le profil fausserait les couleurs des photos Display P3 (téléphones) ou Adobe RGB. Le profil ICC d'origine est donc recopié tel quel dans le JPEG de sortie.
+- **JPEG tronqué refusé** (3.2) : le décodeur remplit en gris la partie manquante d'un fichier coupé, sans erreur. Esquisse vérifie la présence du marqueur de fin après le début des données d'image (en parcourant les segments, pour ne pas confondre avec la fin de la miniature embarquée) et répond « fichier incomplet, l'envoi a sans doute été interrompu » : la photo pourra être renvoyée.
+- **`opt-level = 1` en développement** (3.2) : le code générique d'`image` est compilé dans la crate Esquisse ; sans optimisation, traiter une vraie photo prenait 6,5 s par test (0,5 s désormais). Contrepartie : compilation un peu plus lente.
+- **HEIC** (3.2) : reconnu et refusé avec « Les photos HEIC (iPhone) ne sont pas encore acceptées : exportez-la en JPEG, ou réglez l'iPhone sur « Le plus compatible » » jusqu'à la sous-étape 3.7.
 
 ## Points à valider par Victor
 
