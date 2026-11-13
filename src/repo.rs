@@ -292,7 +292,8 @@ impl Repo {
     /// Removes a path (recursively) from the index and the working copy.
     pub async fn rm(&self, _guard: &WriteGuard<'_>, path: &Path) -> Result<(), RepoError> {
         let p = path.to_string_lossy().to_string();
-        self.git(&["rm", "-r", "--quiet", "--", &p]).await?;
+        self.git(&["rm", "-r", "--quiet", "--ignore-unmatch", "--", &p])
+            .await?;
         Ok(())
     }
 

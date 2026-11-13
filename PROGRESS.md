@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-13 (étape 3.3)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-13 (étape 3.4)
 
 ## État des étapes
 
@@ -23,7 +23,7 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 3.1 Champ `photos` sans perte | fait | |
 | 3.2 Traitement d'une image | fait | |
 | 3.3 Envoi et fichiers en attente | fait | |
-| 3.4 Gestionnaire de photos | à faire | |
+| 3.4 Gestionnaire de photos | fait | |
 | 3.5 Date depuis les EXIF | à faire | |
 | 3.6 Migration du thème « galerie » | à faire | |
 | 3.7 HEIC | à faire | |
@@ -141,6 +141,10 @@ _(quoi, pourquoi, alternative écartée)_
 - **`DATA_DIR` doit être accessible en écriture** (3.3), y compris avec `SITE_DIR` : `serve` crée `pending/` et `cache/thumbs/` et s'arrête avec un message clair sinon. Pour les essais locaux, ajouter par exemple `DATA_DIR=/tmp/esquisse-data`.
 - **Vignettes** (3.3) : `GET /thumb/<type>/<slug>/<fichier>?w=…` (`&pending=1` pour ses propres photos en attente), largeurs limitées à 160, 320 et 640 px, JPEG qualité 75 sans métadonnées, mises en cache dans `DATA_DIR/cache/thumbs` (clé : chemin, taille et date du fichier), jamais commitées.
 - **Traitement en parallèle borné** (3.3) : un sémaphore limite le nombre de photos traitées en même temps au nombre de cœurs ; le décodage tourne dans `spawn_blocking`.
+
+- **Gestionnaire de photos sans JavaScript** (3.4) : l'état (ordre, titres, légendes, photos en attente, couverture) voyage dans des champs cachés du formulaire (`ph.src`, `ph.pending`, `ph.title`, `ph.caption` répétés dans l'ordre, `ph.cover`, `ph.state`). Chaque action (« ↑ », « ↓ », « Couverture », « Retirer », « Ajouter à la série ») est un bouton du formulaire : le serveur applique l'action et réaffiche la page, **toute la saisie conservée**, sans rien enregistrer ; l'adresse se termine par `#photos` pour revenir à la section. Un bouton « par défaut » invisible en tête de formulaire fait qu'Entrée dans un champ enregistre au lieu de déclencher la première action photo.
+- **Enregistrement** (3.4) : l'ordre, les titres, les légendes et la couverture viennent de cet état ; les photos en attente sont copiées dans le dossier (renommées si besoin, la couverture suit) ; les photos **retirées** de la liste voient leur fichier supprimé (`git rm`, toujours dans l'historique) ; les fichiers du dossier hors liste ne sont jamais touchés ; les clés non gérées d'une photo (`alt`…) sont conservées. Une `cover` qui désigne un fichier hors liste (anciennes séries) est conservée telle quelle. Commit : « … (2 photos ajoutées, 1 photo retirée) ». Une photo en attente non mentionnée par le formulaire (envoyée depuis un autre onglet) est ajoutée à la fin plutôt qu'oubliée.
+- **Script `photos.js`** (3.4), facultatif, servi par le binaire (compatible CSP) : envoi photo par photo avec barre de progression et bouton « Réessayer » en cas d'échec, envois successifs (un à la fois, pour ne pas saturer la 4G), dépôt de fichiers sur la section, actions sans rechargement, réordonnancement en glissant une poignée « ⠿ » (souris ou doigt, `pointer events`) en plus de « ↑/↓ ». Retirer une photo en attente prévient le serveur pour l'effacer de l'attente. Choix : une poignée plutôt qu'un appui long sur la photo, plus fiable au doigt (pas de conflit avec le défilement) — à valider sur vrai téléphone.
 
 ## Points à valider par Victor
 

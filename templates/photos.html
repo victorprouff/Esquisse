@@ -1,35 +1,52 @@
-{# Photo manager; expects `photos` (Option<PhotoSection>), `readonly`, `ctx`. #}
+{# Photo manager; expects `photos` (Option<PhotoSection>), `readonly`, `ctx`, `action`.
+   Every control is a plain form button: it works without JavaScript. #}
 {% if let Some(ph) = photos %}
-<section class="photos" id="photos" data-upload-url="{{ ph.upload_url }}" data-csrf="{{ ctx.csrf }}">
-  <h2>Photos <span class="count">({{ ph.items.len() }})</span></h2>
-  {% if let Some(problem) = ph.problem %}<p class="notice notice-warn">{{ problem }}</p>{% endif %}
-  {% if ph.items.is_empty() %}
-  <p class="empty">Aucune photo pour l'instant.</p>
+<section class="photos" id="photos" data-upload-url="{{ ph.upload_url }}" data-csrf="{{ ctx.csrf }}" data-thumb-base="{{ ctx.base }}">
+  <h2>Photos <span class="count">(<span data-photo-count>{{ ph.items.len() }}</span>)</span></h2>
+  {% if let Some(problem) = ph.problem %}
+  <p class="notice notice-warn">{{ problem }}</p>
   {% else %}
-  <ul class="photo-grid">
+  <input type="hidden" name="ph.state" value="1">
+  <input type="hidden" name="ph.cover" value="{{ ph.cover }}" data-cover-input>
+  <p class="empty" data-photo-empty{% if !ph.items.is_empty() %} hidden{% endif %}>Aucune photo pour l'instant.</p>
+  <ol class="photo-grid" data-photo-list>
     {% for p in ph.items %}
-    <li class="photo-card{% if p.pending %} is-pending{% endif %}">
-      <img src="{{ p.thumb }}" alt="" loading="lazy" decoding="async">
+    <li class="photo-card{% if p.pending %} is-pending{% endif %}{% if p.cover %} is-cover{% endif %}" id="photo-{{ loop.index }}" data-src="{{ p.src }}">
+      <img src="{{ p.thumb }}" alt="{{ p.title }}" loading="lazy" decoding="async">
       <span class="photo-badges">
-        {% if p.cover %}<span class="badge badge-cover">Couverture</span>{% endif %}
+        <span class="badge badge-cover" data-cover-badge{% if !p.cover %} hidden{% endif %}>Couverture</span>
         {% if p.pending %}<span class="badge badge-draft">À enregistrer</span>{% endif %}
       </span>
-      <span class="photo-name">{{ p.src }}</span>
-      {% if !p.title.is_empty() %}<span class="photo-title">{{ p.title }}</span>{% endif %}
-      {% if !p.caption.is_empty() %}<span class="photo-caption">{{ p.caption }}</span>{% endif %}
+      <input type="hidden" name="ph.src" value="{{ p.src }}">
+      <input type="hidden" name="ph.pending" value="{% if p.pending %}1{% endif %}">
+      <details class="photo-details"{% if !p.title.is_empty() || !p.caption.is_empty() %} data-filled{% endif %}>
+        <summary>{% if p.title.is_empty() %}{{ p.src }}{% else %}{{ p.title }}{% endif %}</summary>
+        <label class="photo-field">Titre
+          <input type="text" name="ph.title" value="{{ p.title }}"{% if readonly %} readonly{% endif %}>
+        </label>
+        <label class="photo-field">Légende
+          <input type="text" name="ph.caption" value="{{ p.caption }}"{% if readonly %} readonly{% endif %}>
+        </label>
+      </details>
+      {% if !readonly %}
+      <div class="photo-actions">
+        <button type="submit" class="icon-button" name="action" value="ph-up:{{ p.src }}" formaction="{{ action }}#photos" formnovalidate data-photo-action="up" aria-label="Monter {{ p.src }}" title="Monter">↑</button>
+        <button type="submit" class="icon-button" name="action" value="ph-down:{{ p.src }}" formaction="{{ action }}#photos" formnovalidate data-photo-action="down" aria-label="Descendre {{ p.src }}" title="Descendre">↓</button>
+        <button type="submit" class="small-button" name="action" value="ph-cover:{{ p.src }}" formaction="{{ action }}#photos" formnovalidate data-photo-action="cover">Couverture</button>
+        <button type="submit" class="small-button danger-text" name="action" value="ph-remove:{{ p.src }}" formaction="{{ action }}#photos" formnovalidate data-photo-action="remove">Retirer</button>
+      </div>
+      {% endif %}
     </li>
     {% endfor %}
-  </ul>
-  {% endif %}
+  </ol>
   {% if !readonly %}
-  {% if ph.problem.is_none() %}
-  <div class="upload">
-    <label for="photo-input" class="label">Ajouter des photos</label>
+  <div class="upload" data-upload>
+    <label for="photo-input" class="button button-primary upload-label">Ajouter des photos</label>
     <input id="photo-input" type="file" name="photo" accept="image/jpeg,image/png,image/webp,image/*" multiple>
-    <button type="submit" class="button button-primary upload-submit" formaction="{{ ph.upload_action }}" formenctype="multipart/form-data" formnovalidate name="action" value="upload">Envoyer les photos choisies</button>
-    <p class="hint">JPEG, PNG ou WebP, 50 Mo au plus par photo. Elles sont réduites et nettoyées (position GPS retirée), puis publiées quand vous enregistrez.</p>
+    <button type="submit" class="button upload-submit" formaction="{{ ph.upload_action }}" formenctype="multipart/form-data" formnovalidate name="action" value="upload">Envoyer les photos choisies</button>
+    <ul class="upload-progress" data-upload-progress></ul>
+    <p class="hint">JPEG, PNG ou WebP, 50 Mo au plus par photo. Elles sont réduites et nettoyées (position GPS retirée), puis publiées quand vous enregistrez. « Retirer » supprime la photo de la série à l'enregistrement.</p>
   </div>
-  {% endif %}
   {% endif %}
   {% if !ph.unlisted.is_empty() %}
   <h3>Photos du dossier non publiées</h3>
@@ -39,9 +56,15 @@
     <li class="photo-card is-unlisted">
       <img src="{{ p.thumb }}" alt="" loading="lazy" decoding="async">
       <span class="photo-name">{{ p.src }}</span>
+      {% if !readonly %}
+      <div class="photo-actions">
+        <button type="submit" class="small-button" name="action" value="ph-add:{{ p.src }}" formaction="{{ action }}#photos" formnovalidate>Ajouter à la série</button>
+      </div>
+      {% endif %}
     </li>
     {% endfor %}
   </ul>
+  {% endif %}
   {% endif %}
 </section>
 {% endif %}

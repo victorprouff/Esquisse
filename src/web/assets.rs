@@ -23,6 +23,11 @@ const ASSETS: &[Asset] = &[
         bytes: include_bytes!("../../static/manifest.webmanifest"),
     },
     Asset {
+        name: "photos.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../static/photos.js"),
+    },
+    Asset {
         name: "icon.svg",
         mime: "image/svg+xml",
         bytes: include_bytes!("../../static/icon.svg"),

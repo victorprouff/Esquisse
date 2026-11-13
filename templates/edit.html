@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ heading }}{% endblock %}
+{% block scripts %}<script src="{{ ctx.base }}/static/photos.js?v={{ ctx.version }}" defer></script>{% endblock %}
 {% block content %}
 <a class="back" href="{{ ctx.base }}/">← Retour à la liste</a>
 <h1>{{ heading }}{% if draft %} <span class="badge badge-draft">Brouillon</span>{% endif %}</h1>
@@ -19,6 +20,10 @@
 <form method="post" action="{{ action }}" class="form" id="edit-form">
   <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
   <input type="hidden" name="base" value="{{ base_hash }}">
+  {% if !readonly %}
+  {# Default button: Enter in a text field saves, never triggers a photo action. #}
+  <button type="submit" name="action" value="save" class="default-submit" tabindex="-1" aria-hidden="true">Valider</button>
+  {% endif %}
   {% include "photos.html" %}
   {% include "fields.html" %}
   {% if !readonly %}

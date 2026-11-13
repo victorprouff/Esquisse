@@ -530,3 +530,121 @@ impl TestApp {
         self.send(req.body(Body::from(body)).unwrap()).await
     }
 }
+
+/// Value of an attribute in a tag.
+pub fn attr(tag: &str, name: &str) -> Option<String> {
+    let marker = format!(" {name}=\"");
+    let start = tag.find(&marker)? + marker.len();
+    let end = tag[start..].find('"')? + start;
+    Some(html_unescape(&tag[start..end]))
+}
+
+/// Fields of the first `<form method="post">` of a page, in document order,
+/// as a browser would send them (no file inputs, no buttons, unchecked
+/// boxes omitted). Textarea values: browsers send CRLF line endings.
+pub fn scrape_form(html: &str) -> Vec<(String, String)> {
+    let start = html
+        .find("<form method=\"post\"")
+        .expect("pas de formulaire");
+    let end = html[start..]
+        .find("</form>")
+        .map(|e| start + e)
+        .unwrap_or(html.len());
+    let form = &html[start..end];
+    let mut out = Vec::new();
+    let mut pos = 0;
+    loop {
+        let next = ["<input", "<textarea", "<select"]
+            .iter()
+            .filter_map(|t| form[pos..].find(t).map(|i| (pos + i, *t)))
+            .min_by_key(|(i, _)| *i);
+        let Some((i, kind)) = next else { break };
+        let tag_end = i + form[i..].find('>').unwrap();
+        let tag = &form[i..tag_end];
+        pos = tag_end + 1;
+        let Some(name) = attr(tag, "name") else {
+            continue;
+        };
+        if tag.contains(" disabled") {
+            continue;
+        }
+        match kind {
+            "<input" => {
+                let ty = attr(tag, "type").unwrap_or_else(|| "text".into());
+                match ty.as_str() {
+                    "file" | "submit" => {}
+                    "checkbox" => {
+                        if tag.contains(" checked") {
+                            out.push((name, attr(tag, "value").unwrap_or_else(|| "on".into())));
+                        }
+                    }
+                    _ => out.push((name, attr(tag, "value").unwrap_or_default())),
+                }
+            }
+            "<textarea" => {
+                let close = pos + form[pos..].find("</textarea>").unwrap();
+                let content = &form[pos..close];
+                let content = content.strip_prefix('\n').unwrap_or(content);
+                // Like a browser: CR LF in the page becomes LF, then the
+                // value is sent with CR LF line endings.
+                let value = html_unescape(content)
+                    .replace("\r\n", "\n")
+                    .replace('\n', "\r\n");
+                out.push((name, value));
+                pos = close;
+            }
+            _ => {
+                let close = pos + form[pos..].find("</select>").unwrap();
+                let selected = form[pos..close]
+                    .split("<option")
+                    .skip(1)
+                    .find(|o| o.contains(" selected"))
+                    .and_then(|o| attr(o, "value"))
+                    .unwrap_or_default();
+                out.push((name, selected));
+                pos = close;
+            }
+        }
+    }
+    out
+}
+
+/// Replaces (or adds) the first field `name`.
+pub fn set_field(fields: &mut Vec<(String, String)>, name: &str, value: &str) {
+    match fields.iter_mut().find(|(k, _)| k == name) {
+        Some((_, v)) => *v = value.to_string(),
+        None => fields.push((name.to_string(), value.to_string())),
+    }
+}
+
+impl TestSite {
+    /// Commits binary and text files from the other clone, and pushes.
+    pub fn commit_files_elsewhere(&self, files: &[(&str, Vec<u8>)], message: &str) {
+        for (path, bytes) in files {
+            let full = self.elsewhere.join(path);
+            std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+            std::fs::write(full, bytes).unwrap();
+        }
+        git(&self.elsewhere, &["add", "--all"]);
+        git(&self.elsewhere, &["commit", "--quiet", "-m", message]);
+        git(&self.elsewhere, &["push", "--quiet", "origin", "main"]);
+    }
+}
+
+impl TestApp {
+    /// Posts form fields plus an `action`.
+    pub async fn post_fields(
+        &mut self,
+        path: &str,
+        fields: &[(String, String)],
+        action: &str,
+    ) -> TestResponse {
+        let mut pairs: Vec<(&str, &str)> = fields
+            .iter()
+            .filter(|(k, _)| k != "action")
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+        pairs.push(("action", action));
+        self.post(path, &pairs).await
+    }
+}

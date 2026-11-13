@@ -154,6 +154,215 @@ pub fn write(
     Ok(())
 }
 
+/// A photo as carried by the edit form: published or pending.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FormPhoto {
+    pub src: String,
+    pub title: String,
+    pub caption: String,
+    /// Uploaded, not yet in the entry folder.
+    pub pending: bool,
+}
+
+/// State of the photo manager, carried by hidden fields of the form so that
+/// every action works without JavaScript (`ph.src`, `ph.pending`,
+/// `ph.title`, `ph.caption` repeated in order; `ph.cover`; `ph.state`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PhotoForm {
+    pub items: Vec<FormPhoto>,
+    pub cover: Option<String>,
+}
+
+/// An action of the photo manager (`action=ph-up:<src>`…).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PhotoAction {
+    Up(String),
+    Down(String),
+    Cover(String),
+    Remove(String),
+    /// Add a file of the folder that is not in the list.
+    Add(String),
+}
+
+impl PhotoAction {
+    pub fn parse(action: &str) -> Option<PhotoAction> {
+        let (verb, src) = action.strip_prefix("ph-")?.split_once(':')?;
+        if !is_safe_src(src) {
+            return None;
+        }
+        let src = src.to_string();
+        Some(match verb {
+            "up" => PhotoAction::Up(src),
+            "down" => PhotoAction::Down(src),
+            "cover" => PhotoAction::Cover(src),
+            "remove" => PhotoAction::Remove(src),
+            "add" => PhotoAction::Add(src),
+            _ => return None,
+        })
+    }
+}
+
+impl PhotoForm {
+    /// State from the document and the pending photos (appended).
+    pub fn from_doc(list: &[Photo], cover: Option<String>, pending: &[String]) -> PhotoForm {
+        let mut items: Vec<FormPhoto> = list
+            .iter()
+            .map(|p| FormPhoto {
+                src: p.src.clone(),
+                title: p.title.clone(),
+                caption: p.caption.clone(),
+                pending: false,
+            })
+            .collect();
+        items.extend(pending.iter().map(|n| FormPhoto {
+            src: n.clone(),
+            title: String::new(),
+            caption: String::new(),
+            pending: true,
+        }));
+        PhotoForm { items, cover }
+    }
+
+    /// State from a submitted form; `None` if the form carried no photo
+    /// state (or an inconsistent one).
+    pub fn from_pairs(pairs: &[(String, String)]) -> Option<PhotoForm> {
+        if !pairs.iter().any(|(k, _)| k == "ph.state") {
+            return None;
+        }
+        let all = |name: &str| -> Vec<&str> {
+            pairs
+                .iter()
+                .filter(|(k, _)| k == name)
+                .map(|(_, v)| v.as_str())
+                .collect()
+        };
+        let (srcs, pendings, titles, captions) = (
+            all("ph.src"),
+            all("ph.pending"),
+            all("ph.title"),
+            all("ph.caption"),
+        );
+        let n = srcs.len();
+        if pendings.len() != n || titles.len() != n || captions.len() != n {
+            return None;
+        }
+        let mut items = Vec::new();
+        for i in 0..n {
+            if !is_safe_src(srcs[i]) || items.iter().any(|p: &FormPhoto| p.src == srcs[i]) {
+                return None;
+            }
+            items.push(FormPhoto {
+                src: srcs[i].to_string(),
+                title: titles[i].replace(['\r', '\n'], " ").trim().to_string(),
+                caption: captions[i].replace(['\r', '\n'], " ").trim().to_string(),
+                pending: pendings[i] == "1",
+            });
+        }
+        // A cover outside the list is kept as is (older entries name a
+        // file of the folder that `photos` does not list yet).
+        let cover = all("ph.cover")
+            .first()
+            .map(|c| c.trim().to_string())
+            .filter(|c| !c.is_empty() && is_safe_src(c));
+        Some(PhotoForm { items, cover })
+    }
+
+    /// Appends pending photos that the state does not mention yet (just
+    /// uploaded through a plain form, or from another tab).
+    pub fn with_pending(mut self, pending: &[String]) -> PhotoForm {
+        for name in pending {
+            if !self.items.iter().any(|p| p.pending && &p.src == name) {
+                self.items.push(FormPhoto {
+                    src: name.clone(),
+                    title: String::new(),
+                    caption: String::new(),
+                    pending: true,
+                });
+            }
+        }
+        self
+    }
+
+    fn index(&self, src: &str) -> Option<usize> {
+        self.items.iter().position(|p| p.src == src)
+    }
+
+    /// Applies an action. `in_folder` says whether a file exists in the
+    /// entry folder (for `Add`). Returns the pending photo to delete, if the
+    /// action removed one.
+    pub fn apply(
+        &mut self,
+        action: &PhotoAction,
+        in_folder: impl Fn(&str) -> bool,
+    ) -> Option<String> {
+        match action {
+            PhotoAction::Up(src) => {
+                if let Some(i) = self.index(src).filter(|i| *i > 0) {
+                    self.items.swap(i, i - 1);
+                }
+            }
+            PhotoAction::Down(src) => {
+                if let Some(i) = self.index(src).filter(|i| i + 1 < self.items.len()) {
+                    self.items.swap(i, i + 1);
+                }
+            }
+            PhotoAction::Cover(src) => {
+                if self.index(src).is_some() {
+                    self.cover = Some(src.clone());
+                }
+            }
+            PhotoAction::Remove(src) => {
+                if let Some(i) = self.index(src) {
+                    let removed = self.items.remove(i);
+                    if self.cover.as_deref() == Some(src.as_str()) {
+                        self.cover = None;
+                    }
+                    if removed.pending {
+                        return Some(removed.src);
+                    }
+                }
+            }
+            PhotoAction::Add(src) => {
+                if self.index(src).is_none() && in_folder(src) {
+                    self.items.push(FormPhoto {
+                        src: src.clone(),
+                        title: String::new(),
+                        caption: String::new(),
+                        pending: false,
+                    });
+                }
+            }
+        }
+        None
+    }
+
+    /// The list to write, given the photos currently in the document (whose
+    /// unmanaged keys are kept) and the final names of pending photos.
+    pub fn to_photos(&self, current: &[Photo], renamed: &dyn Fn(&str) -> String) -> Vec<Photo> {
+        self.items
+            .iter()
+            .map(|item| {
+                let src = if item.pending {
+                    renamed(&item.src)
+                } else {
+                    item.src.clone()
+                };
+                let extra = current
+                    .iter()
+                    .find(|p| !item.pending && p.src == item.src)
+                    .map(|p| p.extra.clone())
+                    .unwrap_or_default();
+                Photo {
+                    src,
+                    title: item.title.clone(),
+                    caption: item.caption.clone(),
+                    extra,
+                }
+            })
+            .collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -237,5 +446,90 @@ mod tests {
         write(&mut doc, &photos, None).unwrap();
         let again = read(&Document::parse(doc.as_str()).unwrap()).unwrap();
         assert_eq!(again, photos);
+    }
+
+    fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
+        list.iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn form_state_round_trip_and_actions() {
+        let p = pairs(&[
+            ("ph.state", "1"),
+            ("ph.src", "a.jpg"),
+            ("ph.pending", ""),
+            ("ph.title", " Titre "),
+            ("ph.caption", ""),
+            ("ph.src", "b.jpg"),
+            ("ph.pending", "1"),
+            ("ph.title", ""),
+            ("ph.caption", "Légende"),
+            ("ph.src", "c.jpg"),
+            ("ph.pending", ""),
+            ("ph.title", ""),
+            ("ph.caption", ""),
+            ("ph.cover", "c.jpg"),
+        ]);
+        let mut form = PhotoForm::from_pairs(&p).unwrap();
+        assert_eq!(form.items[0].title, "Titre");
+        assert!(form.items[1].pending);
+        assert_eq!(form.cover.as_deref(), Some("c.jpg"));
+
+        form.apply(&PhotoAction::parse("ph-up:c.jpg").unwrap(), |_| false);
+        let order: Vec<&str> = form.items.iter().map(|p| p.src.as_str()).collect();
+        assert_eq!(order, ["a.jpg", "c.jpg", "b.jpg"]);
+        form.apply(&PhotoAction::Down("a.jpg".into()), |_| false);
+        form.apply(&PhotoAction::Up("a.jpg".into()), |_| false);
+        form.apply(&PhotoAction::Up("a.jpg".into()), |_| false); // already first
+        assert_eq!(form.items[0].src, "a.jpg");
+        assert_eq!(
+            form.apply(&PhotoAction::Remove("b.jpg".into()), |_| false)
+                .as_deref(),
+            Some("b.jpg")
+        );
+        assert_eq!(
+            form.apply(&PhotoAction::Remove("c.jpg".into()), |_| false),
+            None
+        );
+        assert_eq!(form.cover, None, "la couverture retirée disparaît");
+        form.apply(&PhotoAction::Add("d.jpg".into()), |n| n == "d.jpg");
+        form.apply(&PhotoAction::Add("e.jpg".into()), |_| false);
+        form.apply(&PhotoAction::Cover("d.jpg".into()), |_| false);
+        assert_eq!(form.items.len(), 2);
+        assert_eq!(form.cover.as_deref(), Some("d.jpg"));
+    }
+
+    #[test]
+    fn inconsistent_states_are_ignored() {
+        assert!(PhotoForm::from_pairs(&pairs(&[("ph.src", "a.jpg")])).is_none());
+        assert!(PhotoForm::from_pairs(&pairs(&[("ph.state", "1"), ("ph.src", "a.jpg")])).is_none());
+        let bad = pairs(&[
+            ("ph.state", "1"),
+            ("ph.src", "../a.jpg"),
+            ("ph.pending", ""),
+            ("ph.title", ""),
+            ("ph.caption", ""),
+        ]);
+        assert!(PhotoForm::from_pairs(&bad).is_none());
+        assert_eq!(
+            PhotoForm::from_pairs(&pairs(&[("ph.state", "1")])).unwrap(),
+            PhotoForm::default()
+        );
+        assert!(PhotoAction::parse("ph-up:../x").is_none());
+        assert!(PhotoAction::parse("save").is_none());
+    }
+
+    #[test]
+    fn to_photos_keeps_extra_keys_and_renames_pending() {
+        let doc = Document::parse(DOC).unwrap();
+        let current = read(&doc).unwrap();
+        let mut form = PhotoForm::from_doc(&current, read_cover(&doc), &["neuve.jpg".to_string()]);
+        form.items.swap(0, 2);
+        let list = form.to_photos(&current, &|n| format!("final-{n}"));
+        assert_eq!(list[0].src, "final-neuve.jpg");
+        assert_eq!(list[2].src, "a.jpg");
+        assert_eq!(list[2].extra.len(), 1, "alt conservé");
     }
 }

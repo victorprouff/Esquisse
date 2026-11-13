@@ -59,6 +59,8 @@ pub struct PhotoSection {
     pub upload_url: String,
     /// Why the list cannot be managed here, if it cannot.
     pub problem: Option<String>,
+    /// Current cover (hidden field `ph.cover`).
+    pub cover: String,
 }
 
 /// Messages shown above the form.
@@ -110,6 +112,9 @@ pub fn title_of(doc: &Document, target: &Target) -> String {
 
 pub struct PageState<'a> {
     pub lock: Option<LockView>,
+    /// Photo manager state to show instead of the document's (after an
+    /// action or a refused save).
+    pub photos: Option<crate::content::photos::PhotoForm>,
     pub values: &'a FormValues,
     pub errors: &'a FieldErrors,
     pub base_hash: String,
@@ -143,7 +148,7 @@ pub fn edit_page(
         notice: page.notice,
         error: page.error,
         lock: page.lock,
-        photos: photo_section(state, session, target, loaded),
+        photos: photo_section(state, session, target, loaded, page.photos),
     }
 }
 
@@ -153,6 +158,7 @@ fn photo_section(
     session: &Session,
     target: &Target,
     loaded: &Loaded,
+    form: Option<crate::content::photos::PhotoForm>,
 ) -> Option<PhotoSection> {
     let Target::Entry { ct, slug } = target else {
         return None;
@@ -170,6 +176,7 @@ fn photo_section(
         upload_action: format!("{base}?csrf={}", session.csrf),
         upload_url: base,
         problem: None,
+        cover: String::new(),
     };
     let listed = match crate::content::photos::read(&loaded.doc) {
         Ok(list) => list,
@@ -180,32 +187,26 @@ fn photo_section(
             Vec::new()
         }
     };
-    for p in &listed {
+    let form = form.unwrap_or_else(|| {
+        crate::content::photos::PhotoForm::from_doc(&listed, cover, &state.pending().list(&key))
+    });
+    for p in &form.items {
         section.items.push(PhotoView {
-            thumb: super::photos::thumb_url(state, target, &p.src, false, 320),
-            cover: cover.as_deref() == Some(p.src.as_str()),
+            thumb: super::photos::thumb_url(state, target, &p.src, p.pending, 320),
+            cover: form.cover.as_deref() == Some(p.src.as_str()),
             src: p.src.clone(),
             title: p.title.clone(),
             caption: p.caption.clone(),
-            pending: false,
+            pending: p.pending,
         });
     }
-    for name in state.pending().list(&key) {
-        section.items.push(PhotoView {
-            thumb: super::photos::thumb_url(state, target, &name, true, 320),
-            cover: false,
-            src: name,
-            title: String::new(),
-            caption: String::new(),
-            pending: true,
-        });
-    }
+    section.cover = form.cover.clone().unwrap_or_default();
     if section.problem.is_none() {
         for name in super::photos::folder_images(&dir) {
-            if !listed.iter().any(|p| p.src == name) {
+            if !form.items.iter().any(|p| !p.pending && p.src == name) {
                 section.unlisted.push(PhotoView {
                     thumb: super::photos::thumb_url(state, target, &name, false, 320),
-                    cover: cover.as_deref() == Some(name.as_str()),
+                    cover: form.cover.as_deref() == Some(name.as_str()),
                     src: name,
                     title: String::new(),
                     caption: String::new(),
@@ -316,6 +317,7 @@ fn show(state: &AppState, session: &Session, target: &Target) -> Response {
             error: None,
             readonly,
             lock,
+            photos: None,
         },
     );
     render(StatusCode::OK, &page)
@@ -412,6 +414,9 @@ async fn submit(
     if let Err(holder) = state.locks().check_write(&key, &user.id) {
         return locked(state, session, target, &pairs, &holder);
     }
+    if let Some(photo_action) = crate::content::photos::PhotoAction::parse(action) {
+        return photo_action_page(state, session, target, &pairs, &photo_action);
+    }
     let base_hash = field(&pairs, "base").to_string();
     let loaded = match load(state, target) {
         Ok(l) => l,
@@ -433,6 +438,7 @@ async fn submit(
                     error: Some("Certains champs sont à corriger.".to_string()),
                     readonly: false,
                     lock: None,
+                    photos: submitted_photos(state, session, target, &pairs),
                 },
             );
             render(StatusCode::UNPROCESSABLE_ENTITY, &page)
@@ -470,6 +476,8 @@ async fn save(
     let short = session.user.short_name().to_string();
     let mut still_draft = false;
     let pending_key = super::photos::pending_key(target, session);
+    let photo_entry = pending_key.is_some();
+    let photo_form = submitted_photos(state, session, target, pairs);
     let pending: Vec<(String, std::path::PathBuf)> = pending_key
         .as_ref()
         .map(|k| {
@@ -510,32 +518,73 @@ async fn save(
                 // than set to false.
                 doc.remove(&["draft"]).map_err(invalid)?;
             }
-            // Pending photos join the entry folder and the end of the list.
+            // Photos: the manager's state if the form carried it, otherwise
+            // pending photos are appended to the list.
             let mut added = Vec::new();
-            if !pending.is_empty() {
+            let mut removed = Vec::new();
+            if photo_entry && (photo_form.is_some() || !pending.is_empty()) {
                 let entry_folder = path.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
-                let mut list = crate::content::photos::read(&doc).map_err(|reason| {
+                let current = crate::content::photos::read(&doc).map_err(|reason| {
                     TxError::Invalid(format!(
-                        "Les photos n'ont pas pu être ajoutées : la liste des photos de cette entrée est mal formée ({reason})."
+                        "Les photos n'ont pas pu être enregistrées : la liste des photos de cette entrée est mal formée ({reason})."
                     ))
                 })?;
-                let cover = crate::content::photos::read_cover(&doc);
-                for (name, source) in &pending {
-                    let final_name = crate::images::unique_name(name, |n| {
-                        entry_folder.join(n).exists() || list.iter().any(|p| p.src == n)
-                    });
-                    let bytes = std::fs::read(source).map_err(|e| {
-                        TxError::Invalid(format!("Photo en attente illisible ({e})."))
-                    })?;
-                    crate::content::write::write_bytes_atomic(&entry_folder.join(&final_name), &bytes)
-                        .map_err(invalid)?;
-                    added.push(rel.with_file_name(&final_name));
-                    list.push(crate::content::photos::Photo::new(final_name));
+                let form = photo_form.clone().unwrap_or_else(|| {
+                    let names: Vec<String> = pending.iter().map(|(n, _)| n.clone()).collect();
+                    crate::content::photos::PhotoForm::from_doc(
+                        &current,
+                        crate::content::photos::read_cover(&doc),
+                        &names,
+                    )
+                });
+                let mut renames: Vec<(String, String)> = Vec::new();
+                for item in &form.items {
+                    if item.pending {
+                        let Some((_, source)) = pending.iter().find(|(n, _)| *n == item.src) else {
+                            return Err(TxError::Invalid(format!(
+                                "La photo « {} » n'est plus en attente : envoyez-la de nouveau.",
+                                item.src
+                            )));
+                        };
+                        let final_name = crate::images::unique_name(&item.src, |n| {
+                            entry_folder.join(n).exists()
+                                || renames.iter().any(|(_, f)| f == n)
+                                || form.items.iter().any(|i| !i.pending && i.src == n)
+                        });
+                        let bytes = std::fs::read(source).map_err(|e| {
+                            TxError::Invalid(format!("Photo en attente illisible ({e})."))
+                        })?;
+                        crate::content::write::write_bytes_atomic(&entry_folder.join(&final_name), &bytes)
+                            .map_err(invalid)?;
+                        added.push(rel.with_file_name(&final_name));
+                        renames.push((item.src.clone(), final_name));
+                    } else if !entry_folder.join(&item.src).is_file() {
+                        return Err(TxError::Invalid(format!(
+                            "La photo « {} » n'existe plus dans le dossier : rechargez la page.",
+                            item.src
+                        )));
+                    }
                 }
+                // Photos taken out of the list: their file is deleted.
+                for p in &current {
+                    let kept = form.items.iter().any(|i| !i.pending && i.src == p.src);
+                    if !kept && entry_folder.join(&p.src).is_file() {
+                        removed.push(rel.with_file_name(&p.src));
+                    }
+                }
+                let rename = |n: &str| {
+                    renames
+                        .iter()
+                        .find(|(a, _)| a == n)
+                        .map(|(_, b)| b.clone())
+                        .unwrap_or_else(|| n.to_string())
+                };
+                let list = form.to_photos(&current, &rename);
+                let cover = form.cover.as_deref().map(rename);
                 crate::content::photos::write(&mut doc, &list, cover.as_deref()).map_err(invalid)?;
             }
             still_draft = doc.summary().draft;
-            if doc.as_str() == raw && added.is_empty() {
+            if doc.as_str() == raw && added.is_empty() && removed.is_empty() {
                 return Ok(None);
             }
             write_atomic(&path, doc.as_str()).map_err(invalid)?;
@@ -545,16 +594,27 @@ async fn save(
                 "modification"
             };
             let title = title_of(&doc, target);
-            let photos_note = match added.len() {
-                0 => String::new(),
-                1 => " (1 photo ajoutée)".to_string(),
-                n => format!(" ({n} photos ajoutées)"),
+            let mut notes = Vec::new();
+            match added.len() {
+                0 => {}
+                1 => notes.push("1 photo ajoutée".to_string()),
+                n => notes.push(format!("{n} photos ajoutées")),
+            }
+            match removed.len() {
+                0 => {}
+                1 => notes.push("1 photo retirée".to_string()),
+                n => notes.push(format!("{n} photos retirées")),
+            }
+            let photos_note = if notes.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", notes.join(", "))
             };
             let mut add = vec![rel.clone()];
             add.extend(added);
             Ok(Some(Prepared {
                 add,
-                remove: Vec::new(),
+                remove: removed,
                 message: format!("{short} : {what} {}{photos_note}", target.describe_of(&title)),
             }))
         })
@@ -649,6 +709,7 @@ pub fn redisplay_with(
             error: notices.error,
             readonly: false,
             lock: None,
+            photos: submitted_photos(state, session, target, pairs),
         },
     );
     render(status, &page)
@@ -686,7 +747,76 @@ fn locked(
             ),
             readonly: true,
             lock: Some(lock_view(target, &title, holder, expired)),
+            photos: submitted_photos(state, session, target, pairs),
         },
     );
     render(StatusCode::CONFLICT, &page)
+}
+
+/// Applies a photo manager action (move, cover, remove, add) and shows the
+/// form again, with everything typed so far. Nothing is saved.
+fn photo_action_page(
+    state: &AppState,
+    session: &Session,
+    target: &Target,
+    pairs: &[(String, String)],
+    action: &crate::content::photos::PhotoAction,
+) -> Response {
+    let loaded = match load(state, target) {
+        Ok(l) => l,
+        Err(msg) => return cannot_edit(state, session, &msg),
+    };
+    let Some(key) = super::photos::pending_key(target, session) else {
+        return redisplay(state, session, target, pairs, StatusCode::OK, String::new());
+    };
+    let mut form = crate::content::photos::PhotoForm::from_pairs(pairs).unwrap_or_else(|| {
+        crate::content::photos::PhotoForm::from_doc(
+            &crate::content::photos::read(&loaded.doc).unwrap_or_default(),
+            crate::content::photos::read_cover(&loaded.doc),
+            &state.pending().list(&key),
+        )
+    });
+    let folder = state
+        .repo()
+        .dir()
+        .join(target.rel_path())
+        .parent()
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_default();
+    if let Some(gone) = form.apply(action, |n| folder.join(n).is_file()) {
+        state.pending().remove(&key, &gone);
+    }
+    let values = loaded.form.submitted(pairs);
+    let page = edit_page(
+        state,
+        session,
+        target,
+        &loaded,
+        PageState {
+            values: &values,
+            errors: &FieldErrors::new(),
+            base_hash: field(pairs, "base").to_string(),
+            notice: None,
+            error: None,
+            readonly: false,
+            lock: None,
+            photos: Some(form),
+        },
+    );
+    render(StatusCode::OK, &page)
+}
+
+/// Photo state carried by a submitted form, completed with pending photos
+/// it does not mention yet.
+fn submitted_photos(
+    state: &AppState,
+    session: &Session,
+    target: &Target,
+    pairs: &[(String, String)],
+) -> Option<crate::content::photos::PhotoForm> {
+    let form = crate::content::photos::PhotoForm::from_pairs(pairs)?;
+    let pending = super::photos::pending_key(target, session)
+        .map(|k| state.pending().list(&k))
+        .unwrap_or_default();
+    Some(form.with_pending(&pending))
 }

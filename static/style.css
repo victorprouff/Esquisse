@@ -292,8 +292,46 @@ input:disabled, textarea:disabled, select:disabled { opacity: 0.75; }
 .photo-card.is-unlisted img { opacity: 0.6; }
 .photo-badges { position: absolute; top: 0.6rem; left: 0.6rem; display: flex; gap: 0.3rem; flex-wrap: wrap; }
 .badge-cover { background: var(--accent); color: var(--accent-text); }
+.photo-card.is-cover { outline: 3px solid var(--accent); outline-offset: -1px; }
+.photo-details summary {
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-size: 0.9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.photo-field { display: grid; gap: 0.2rem; font-size: 0.9rem; margin-top: 0.4rem; }
+.photo-actions { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.icon-button, .small-button {
+  min-height: var(--tap);
+  min-width: var(--tap);
+  padding: 0 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.icon-button { font-size: 1.1rem; }
+.danger-text { color: var(--danger); }
+.default-submit { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.upload-label { justify-self: start; }
+.upload-progress { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
+.upload-progress li { display: flex; gap: 0.5rem; align-items: center; font-size: 0.94rem; }
+.upload-progress progress { flex: 1; height: 0.6rem; }
+.upload-progress .upload-error { color: var(--err-text); }
+.photos.is-dragover .upload { border-color: var(--accent); }
+.photo-card.is-dragging { opacity: 0.4; }
+.drag-handle { cursor: grab; touch-action: none; }
 .photo-name { font-size: 0.85rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .upload { display: grid; gap: 0.5rem; padding: 0.75rem; border: 2px dashed var(--line); border-radius: var(--radius); }
 .upload input[type="file"] { min-height: var(--tap); font: inherit; }
 .photo-title { font-weight: 600; font-size: 0.94rem; }
 .photo-caption { font-size: 0.85rem; color: var(--muted); }
+.js .upload-submit { display: none; }
+.js #photo-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
