@@ -10,7 +10,7 @@ Projet privé en cours de développement (destiné à devenir open source après
 | --- | --- | --- |
 | 1. Socle : configuration, connexion, clone du dépôt, contrat de thème, liste des contenus | fait | `main` |
 | 2. Édition des champs, écriture sans perte du front matter, publication (commit + push), création, suppression, verrou d'édition | fait | `main` |
-| 3. Photos : envoi, réduction, nettoyage des EXIF, vignettes, ordre, couverture, légendes, migration du thème « galerie » | fait, sauf le HEIC (3.7) | `dev/etape-3` (pas encore fusionnée) |
+| 3. Photos : envoi, réduction, nettoyage des EXIF, vignettes, ordre, couverture, légendes, migration du thème « galerie » | fait, sauf le HEIC (3.7) | `main` |
 | 4. Aperçu Hugo · 5. Texte riche · 6. Finitions et image Docker · 7. Test avec Michel | à faire | — |
 
 Le détail (décisions, points ouverts, commits) est dans [PROGRESS.md](PROGRESS.md).
