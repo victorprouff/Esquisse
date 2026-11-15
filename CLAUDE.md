@@ -6,7 +6,7 @@ Esquisse est un outil d'édition web, en Rust, pour publier texte et photos sur 
 
 - `docs/cadrage.md` : vision, principes, périmètre, sécurité, choix techniques. **Fait foi.**
 - `docs/contrat-theme.md` : spécification exacte du fichier `cms.toml` (contrat de thème).
-- `docs/plan-etape-3.md` : découpage détaillé et critères d'acceptation de l'étape 3 (photos), **étape en cours**.
+- `docs/plan-etape-3.md` : découpage détaillé et critères d'acceptation de l'étape 3 (photos), terminée et fusionnée dans `main` (sauf le HEIC, sous-étape 3.7, reporté).
 - `docs/plan-etapes-1-2.md` : plan des étapes 1 et 2 (terminées, fusionnées dans `main`), pour référence.
 - `PROGRESS.md` : journal d'avancement, à tenir à jour (voir plus bas).
 
@@ -31,7 +31,7 @@ Hugo est attendu dans le `PATH` pour les tests qui en ont besoin ; si `hugo` est
 - **Rust stable**, édition 2021 ou plus récente. Une seule crate `esquisse` (bibliothèque + binaire), modules par domaine :
   `config`, `auth`, `contract`, `content` (lecture/écriture des entrées et du front matter), `repo` (Git), `locks`, `images` (traitement des photos, étape 3), `web` (routes axum + gabarits askama), `cli`.
 - **Erreurs** : `thiserror` dans la bibliothèque, `anyhow` seulement dans `main`/`cli`. Pas de `unwrap()`/`expect()` hors tests et hors invariants prouvés (commentés).
-- **Dépendances** : préférer des crates répandues et maintenues ; justifier chaque ajout non prévu par le cadrage dans `PROGRESS.md`. Pas de dépendance C sauf `libheif`, réservée au HEIC (sous-étape 3.7, implémentée en dernier) et placée derrière la fonctionnalité Cargo `heic` : le projet doit toujours compiler et passer ses tests avec `--no-default-features`.
+- **Dépendances** : préférer des crates répandues et maintenues ; justifier chaque ajout non prévu par le cadrage dans `PROGRESS.md`. Pas de dépendance C sauf `libheif`, réservée au HEIC (sous-étape 3.7, reportée à plus tard) et placée derrière la fonctionnalité Cargo `heic` : le projet doit toujours compiler et passer ses tests avec `--no-default-features`.
 - **Interface** : HTML rendu côté serveur (askama), un seul fichier CSS écrit à la main, conçu d'abord pour le téléphone. JavaScript minimal et facultatif : chaque page doit fonctionner avec de simples formulaires. Aucun CDN, aucune ressource tierce : tout est servi par le binaire (fichiers embarqués).
 - **Sous-chemin** : l'application est servie sous le chemin de `CMS_PUBLIC_URL` (ex. `/edition`). Toutes les routes et tous les liens en tiennent compte.
 

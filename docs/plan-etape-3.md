@@ -71,7 +71,7 @@ Module `images`, entrée = octets envoyés, sortie = JPEG prêt à commiter + m�
 - La référence est mise à jour dans `tests/fixtures/site-photo` (thème et contenu migrés par la commande), puis Victor applique le même changement à son dépôt.
 - **Tests** : la commande sur une copie du site de test (contenu attendu exact, idempotence, `--dry-run` n'écrit rien) ; si `hugo` est disponible, compilation du site migré : ordre de la galerie = ordre de `photos`, légende affichée, couverture respectée, photo hors liste absente de la page avec avertissement.
 
-## 3.7 HEIC (en dernier)
+## 3.7 HEIC (reporté le 15 novembre 2026 : Michel n'a pas d'iPhone, fonctionnalité secondaire)
 
 - Implémenté **après** tout le reste : Victor n'a pas d'iPhone, donc pas d'échantillon HEIC pour l'instant. Jusque-là, un HEIC envoyé est refusé avec un message clair (« Les photos HEIC (iPhone) ne sont pas encore acceptées : exportez-la en JPEG »).
 - Décodage via la crate `libheif-rs`, derrière une **fonctionnalité Cargo `heic`** activée par défaut : `cargo build --no-default-features` reste possible sans `libheif` (le HEIC est alors refusé avec un message clair).

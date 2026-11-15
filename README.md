@@ -10,7 +10,7 @@ Projet privé en cours de développement (destiné à devenir open source après
 | --- | --- | --- |
 | 1. Socle : configuration, connexion, clone du dépôt, contrat de thème, liste des contenus | fait | `main` |
 | 2. Édition des champs, écriture sans perte du front matter, publication (commit + push), création, suppression, verrou d'édition | fait | `main` |
-| 3. Photos : envoi, réduction, nettoyage des EXIF, vignettes, ordre, couverture, légendes, migration du thème « galerie » | fait, sauf le HEIC (3.7) | `main` |
+| 3. Photos : envoi, réduction, nettoyage des EXIF, vignettes, ordre, couverture, légendes, migration du thème « galerie » | fait (HEIC, photos d'iPhone : reporté) | `main` |
 | 4. Aperçu Hugo · 5. Texte riche · 6. Finitions et image Docker · 7. Test avec Michel | à faire | — |
 
 Le détail (décisions, points ouverts, commits) est dans [PROGRESS.md](PROGRESS.md).
@@ -22,7 +22,7 @@ Le détail (décisions, points ouverts, commits) est dans [PROGRESS.md](PROGRESS
 - **Rust** stable, 1.85 ou plus récent (`rustup update`).
 - **Git** (Esquisse appelle le binaire `git`).
 - **Hugo** (facultatif) pour voir le site publié à côté de l'éditeur, et pour les tests qui compilent le site (ignorés sinon).
-- Plus tard, pour le HEIC (photos d'iPhone, sous-étape 3.7) : `sudo apt install libheif-dev libheif-plugin-libde265`.
+- Le HEIC (photos d'iPhone) est reporté : un tel fichier est refusé avec un message clair.
 
 ### 1. Préparer une copie du site de test
 

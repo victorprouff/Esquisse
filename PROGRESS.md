@@ -26,7 +26,7 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 3.4 Gestionnaire de photos | fait | b1087ae |
 | 3.5 Date depuis les EXIF | fait | 512bdaa |
 | 3.6 Migration du thème « galerie » | fait | 193c571 |
-| 3.7 HEIC | en attente (libheif-dev à installer, échantillon HEIC à trouver) | |
+| 3.7 HEIC | reporté (décision de Victor, 15 novembre 2026) | |
 
 ## Décisions prises en autonomie
 
@@ -211,12 +211,12 @@ Puis ouvrir <http://localhost:8080/edition/>, se connecter avec `michel` et le m
 
 ### Étape 3 (photos) — état au 13 novembre 2026
 
-Sous-étapes 3.1 à 3.6 terminées, critère de l'étape (`tests/e2e_photos.rs`) vérifié, **215 tests** verts, branche `dev/etape-3` (non fusionnée, non poussée). Le parcours « créer une série complète » fonctionne : création, envoi (formulaire simple ou script avec progression), réduction et nettoyage des EXIF, ordre (boutons ou glisser), couverture, titres et légendes, retrait, date proposée, publication en un commit.
+Sous-étapes 3.1 à 3.6 terminées (3.7 HEIC reportée), étape fusionnée dans `main` le 15 novembre, critère de l'étape (`tests/e2e_photos.rs`) vérifié, **215 tests** verts, branche `dev/etape-3` (non fusionnée, non poussée). Le parcours « créer une série complète » fonctionne : création, envoi (formulaire simple ou script avec progression), réduction et nettoyage des EXIF, ordre (boutons ou glisser), couverture, titres et légendes, retrait, date proposée, publication en un commit.
 
 Pour essayer à la main : comme pour les étapes 1-2 (avec `SITE_DIR`, `DATA_DIR` n'est plus nécessaire) ; migrer d'abord une copie du site avec `esquisse migrate-photos <copie>`.
 
 Reste :
-- **3.7 HEIC** : installer `libheif-dev` et `libheif-plugin-libde265` (`sudo apt install …`), et trouver une photo d'iPhone. D'ici là, un HEIC est refusé avec un message clair. À noter : Safari sur iPhone convertit en général les photos en JPEG à l'envoi avec ce type de champ, ce qui couvre déjà une bonne partie des cas.
+- **3.7 HEIC : reporté** (15 novembre 2026). Michel n'a pas d'iPhone : fonctionnalité secondaire, à reprendre plus tard (installer `libheif-dev` et `libheif-plugin-libde265`, trouver une photo d'iPhone). D'ici là, un HEIC est refusé avec un message clair ; Safari sur iPhone convertit en général les photos en JPEG à l'envoi, ce qui couvre déjà une bonne partie des cas.
 - Appliquer la migration du thème à ton vrai dépôt (procédure ci-dessus, section « Décisions », 3.6).
 - Essais sur vrais téléphones (envoi depuis la photothèque, glisser au doigt).
 
