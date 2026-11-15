@@ -123,6 +123,8 @@ _(quoi, pourquoi, alternative écartée)_
 - **Avertissements au démarrage** (`serve` et `check`) : fichiers modifiés non enregistrés dans le clone, ou commits locaux non publiés (traces d'un arrêt brutal entre l'écriture et le push). Rien n'est effacé automatiquement — par prudence, même si le clone de `DATA_DIR` est jetable. Un commit local resté là partira avec le prochain enregistrement.
 - **Nom affiché** : `<`, `>` et caractères de contrôle refusés dans `CMS_USERS` (Git les refuse dans `--author`).
 
+- **Clé SSH absente ignorée avec `SITE_DIR`** (retour de Victor, 15 novembre) : en local, une variable `GIT_SSH_KEY_FILE` restée dans l'environnement (copiée de `.env.example`) empêchait de démarrer alors que la clé ne sert qu'à pousser sur le dépôt distant en production. Avec `SITE_DIR`, une clé introuvable est désormais ignorée (Git utilise la configuration du développeur) ; sans `SITE_DIR`, le message d'erreur explique à quoi elle sert.
+
 ### Étape 3
 
 - **Écriture de `photos`** (3.1) : nouvelle variante `YamlValue::Records` (liste de tables en style bloc). Les valeurs simples sont écrites sans guillemets quand c'est sans ambiguïté (`src: DSCF1262.jpeg`, `title: Face à face`), entre guillemets sinon ; les clés non gérées d'une photo (`alt`…) sont gardées, leur valeur réécrite en style « en ligne » si elle est complexe (seule réécriture : le bloc `photos` ne contient normalement que des valeurs simples).

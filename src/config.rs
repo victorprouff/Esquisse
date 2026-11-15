@@ -260,10 +260,13 @@ impl Config {
                 );
                 GitAuth::None
             }
+            // With SITE_DIR (local development), a key that does not exist is
+            // ignored: pushes, if any, use the developer's own Git setup.
+            (Some(key), None) if site_dir.is_some() && !key.is_file() => GitAuth::None,
             (Some(key), None) => {
                 if !key.is_file() {
                     r.errors.push(format!(
-                        "GIT_SSH_KEY_FILE : le fichier {} n'existe pas",
+                        "GIT_SSH_KEY_FILE : le fichier {} n'existe pas (clé de déploiement qui permet de pousser sur le dépôt du site en SSH ; inutile en local avec SITE_DIR)",
                         key.display()
                     ));
                 }
@@ -703,6 +706,21 @@ mod tests {
         std::fs::write(&key, "fake").unwrap();
         env.insert("GIT_SSH_KEY_FILE".into(), key.display().to_string());
         assert_eq!(load(&env).unwrap().git_auth, GitAuth::SshKey(key));
+    }
+
+    #[test]
+    fn missing_ssh_key_is_ignored_with_site_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut env = base_env();
+        env.insert("SITE_DIR".into(), dir.path().display().to_string());
+        env.insert("GIT_SSH_KEY_FILE".into(), "/run/secrets/deploy_key".into());
+        assert_eq!(load(&env).unwrap().git_auth, GitAuth::None);
+        env.remove("SITE_DIR");
+        let err = load(&env).unwrap_err();
+        assert!(
+            err.errors[0].contains("inutile en local avec SITE_DIR"),
+            "{err}"
+        );
     }
 
     #[test]
