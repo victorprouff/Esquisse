@@ -196,3 +196,69 @@ async fn photo_actions_need_the_lock() {
     let resp = app.post_fields(PATH, &fields, "ph-remove:a.jpg").await;
     assert_eq!(resp.status, StatusCode::CONFLICT);
 }
+
+/// Series written before `photos` existed: Esquisse must show what the
+/// theme publishes (every image of the folder), not "nothing published".
+#[tokio::test]
+async fn unmigrated_series_shows_what_the_site_publishes() {
+    let mut app = TestApp::new().await;
+    app.login().await;
+    let path = "/edition/edit/serie/renards-a-l-aube";
+    let page = app.get(path).await;
+    let expected: Vec<String> = (1..=8).map(|i| format!("photo-0{i}.jpg")).collect();
+    assert_eq!(order(&page.body), expected);
+    let body = html_unescape(&page.body);
+    assert!(
+        !body.contains("Photos du dossier non publiées"),
+        "rien n'est « non publié »"
+    );
+    assert!(body.contains("pas encore de liste de photos"));
+    assert!(
+        body.contains("name=\"ph.title\" value=\"La renarde\""),
+        "titres repris de resources"
+    );
+    assert!(body.contains("is-cover"), "couverture affichée");
+
+    // Saving without touching the photos writes no list.
+    let before = app.site.remote_log().len();
+    let resp = app
+        .post_fields(path, &scrape_form(&page.body), "save")
+        .await;
+    assert_eq!(resp.location(), "/edition/?ok=unchanged", "{}", resp.body);
+    assert_eq!(app.site.remote_log().len(), before);
+
+    // A real change writes the complete list: the site keeps its 8 photos.
+    let page = app.get(path).await;
+    let resp = app
+        .post_fields(path, &scrape_form(&page.body), "ph-up:photo-08.jpg")
+        .await;
+    let resp = app
+        .post_fields(path, &scrape_form(&resp.body), "save")
+        .await;
+    assert_eq!(resp.status, StatusCode::SEE_OTHER, "{}", resp.body);
+    let index = std::fs::read_to_string(
+        app.repo_dir()
+            .join("content/series/renards-a-l-aube/index.md"),
+    )
+    .unwrap();
+    let doc = esquisse::content::Document::parse(index).unwrap();
+    let list = esquisse::content::photos::read(&doc).unwrap();
+    let names: Vec<&str> = list.iter().map(|p| p.src.as_str()).collect();
+    assert_eq!(names.len(), 8);
+    assert_eq!(names[6], "photo-08.jpg");
+    assert_eq!(list[2].title, "La renarde");
+    assert_eq!(
+        esquisse::content::photos::read_cover(&doc).as_deref(),
+        Some("photo-03.jpg")
+    );
+    assert!(doc.get(&["resources"]).is_some(), "resources intacte");
+    let files = git(
+        &app.site.remote,
+        &["show", "--name-only", "--format=", "main"],
+    );
+    assert_eq!(
+        files.trim(),
+        "content/series/renards-a-l-aube/index.md",
+        "aucun fichier supprimé"
+    );
+}

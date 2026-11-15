@@ -42,7 +42,7 @@ pub fn glob_match(pattern: &str, name: &str) -> bool {
 
 /// Title and caption of `name` according to `resources` (first matching
 /// entry that defines each of them, as Hugo does).
-fn from_resources(doc: &Document, name: &str) -> (String, String) {
+pub fn from_resources(doc: &Document, name: &str) -> (String, String) {
     let mut title = String::new();
     let mut caption = String::new();
     let Some(Value::Sequence(items)) = doc.get(&["resources"]) else {
@@ -105,20 +105,11 @@ pub fn migrate_photos(
                 report.lines.push(format!("{shown} : déjà migrée."));
                 continue;
             }
-            let (mut titles, mut captions) = (0, 0);
-            let list: Vec<Photo> = images
-                .iter()
-                .map(|name| {
-                    let (title, caption) = from_resources(&doc, name);
-                    titles += usize::from(!title.is_empty());
-                    captions += usize::from(!caption.is_empty());
-                    Photo {
-                        title,
-                        caption,
-                        ..Photo::new(name.clone())
-                    }
-                })
-                .collect();
+            let list: Vec<Photo> = photos::effective(&doc, &dir)
+                .map(|e| e.list)
+                .map_err(ContentError::Invalid)?;
+            let titles = list.iter().filter(|p| !p.title.is_empty()).count();
+            let captions = list.iter().filter(|p| !p.caption.is_empty()).count();
             let cover = photos::read_cover(&doc);
             photos::write(&mut doc, &list, cover.as_deref())?;
             if doc.as_str() == raw {

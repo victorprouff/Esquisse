@@ -6,6 +6,9 @@
   {% if let Some(problem) = ph.problem %}
   <p class="notice notice-warn">{{ problem }}</p>
   {% else %}
+  {% if ph.implicit %}
+  <p class="hint">Cette entrée n'a pas encore de liste de photos : le site affiche toutes les photos de son dossier, par nom de fichier, comme ci-dessous. Changer l'ordre, une légende ou retirer une photo enregistrera cette liste.</p>
+  {% endif %}
   <input type="hidden" name="ph.state" value="1">
   <input type="hidden" name="ph.cover" value="{{ ph.cover }}" data-cover-input>
   <p class="empty" data-photo-empty{% if !ph.items.is_empty() %} hidden{% endif %}>Aucune photo pour l'instant.</p>

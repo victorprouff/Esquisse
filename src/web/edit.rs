@@ -64,6 +64,9 @@ pub struct PhotoSection {
     pub problem: Option<String>,
     /// Current cover (hidden field `ph.cover`).
     pub cover: String,
+    /// The entry has no `photos` list yet: what is shown is what the theme
+    /// publishes in that case (every image of the folder, by file name).
+    pub implicit: bool,
 }
 
 /// Messages shown above the form.
@@ -198,9 +201,13 @@ fn photo_section(
         upload_url: base,
         problem: None,
         cover: String::new(),
+        implicit: false,
     };
-    let listed = match crate::content::photos::read(&loaded.doc) {
-        Ok(list) => list,
+    let listed = match crate::content::photos::effective(&loaded.doc, &dir) {
+        Ok(e) => {
+            section.implicit = !e.explicit;
+            e.list
+        }
         Err(reason) => {
             section.problem = Some(format!(
                 "La liste des photos de cette entrée ne peut pas être gérée ici ({reason}). Elle est conservée telle quelle."
@@ -545,11 +552,12 @@ async fn save(
             let mut removed = Vec::new();
             if photo_entry && (photo_form.is_some() || !pending.is_empty()) {
                 let entry_folder = path.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
-                let current = crate::content::photos::read(&doc).map_err(|reason| {
+                let effective = crate::content::photos::effective(&doc, &entry_folder).map_err(|reason| {
                     TxError::Invalid(format!(
                         "Les photos n'ont pas pu être enregistrées : la liste des photos de cette entrée est mal formée ({reason})."
                     ))
                 })?;
+                let current = effective.list.clone();
                 let form = photo_form.clone().unwrap_or_else(|| {
                     let names: Vec<String> = pending.iter().map(|(n, _)| n.clone()).collect();
                     crate::content::photos::PhotoForm::from_doc(
@@ -602,7 +610,14 @@ async fn save(
                 };
                 let list = form.to_photos(&current, &rename);
                 let cover = form.cover.as_deref().map(rename);
-                crate::content::photos::write(&mut doc, &list, cover.as_deref()).map_err(invalid)?;
+                // An entry without `photos` gets one only if the photos really
+                // changed: otherwise the theme keeps showing the folder as is.
+                let unchanged = !effective.explicit
+                    && list == current
+                    && cover == crate::content::photos::read_cover(&doc);
+                if !unchanged {
+                    crate::content::photos::write(&mut doc, &list, cover.as_deref()).map_err(invalid)?;
+                }
             }
             still_draft = doc.summary().draft;
             if doc.as_str() == raw && added.is_empty() && removed.is_empty() {
@@ -790,13 +805,6 @@ fn photo_action_page(
     let Some(key) = super::photos::pending_key(target, session) else {
         return redisplay(state, session, target, pairs, StatusCode::OK, String::new());
     };
-    let mut form = crate::content::photos::PhotoForm::from_pairs(pairs).unwrap_or_else(|| {
-        crate::content::photos::PhotoForm::from_doc(
-            &crate::content::photos::read(&loaded.doc).unwrap_or_default(),
-            crate::content::photos::read_cover(&loaded.doc),
-            &state.pending().list(&key),
-        )
-    });
     let folder = state
         .repo()
         .dir()
@@ -804,6 +812,15 @@ fn photo_action_page(
         .parent()
         .map(std::path::Path::to_path_buf)
         .unwrap_or_default();
+    let mut form = crate::content::photos::PhotoForm::from_pairs(pairs).unwrap_or_else(|| {
+        crate::content::photos::PhotoForm::from_doc(
+            &crate::content::photos::effective(&loaded.doc, &folder)
+                .map(|e| e.list)
+                .unwrap_or_default(),
+            crate::content::photos::read_cover(&loaded.doc),
+            &state.pending().list(&key),
+        )
+    });
     if let Some(gone) = form.apply(action, |n| folder.join(n).is_file()) {
         state.pending().remove(&key, &gone);
     }

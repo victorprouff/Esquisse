@@ -121,6 +121,42 @@ pub fn is_image_name(name: &str) -> bool {
         .any(|ext| lower.ends_with(ext))
 }
 
+/// The photos an entry publishes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Effective {
+    pub list: Vec<Photo>,
+    /// `false` when the entry has no `photos` key yet: the list is then the
+    /// one the theme shows in that case (every image of the folder by file
+    /// name, titles and captions from `resources`).
+    pub explicit: bool,
+}
+
+/// What an entry really publishes: its `photos` list, or, if it has none
+/// (entry not migrated yet), every image of its folder as the theme does.
+pub fn effective(doc: &Document, folder: &std::path::Path) -> Result<Effective, String> {
+    if doc.get(&["photos"]).is_some() {
+        return read(doc).map(|list| Effective {
+            list,
+            explicit: true,
+        });
+    }
+    let list = folder_images(folder)
+        .into_iter()
+        .map(|name| {
+            let (title, caption) = super::migrate::from_resources(doc, &name);
+            Photo {
+                title,
+                caption,
+                ..Photo::new(name)
+            }
+        })
+        .collect();
+    Ok(Effective {
+        list,
+        explicit: false,
+    })
+}
+
 /// `cover`, if it is a string.
 pub fn read_cover(doc: &Document) -> Option<String> {
     doc.get(&["cover"])

@@ -125,6 +125,8 @@ _(quoi, pourquoi, alternative écartée)_
 
 - **Clé SSH absente ignorée avec `SITE_DIR`** (retour de Victor, 15 novembre) : en local, une variable `GIT_SSH_KEY_FILE` restée dans l'environnement (copiée de `.env.example`) empêchait de démarrer alors que la clé ne sert qu'à pousser sur le dépôt distant en production. Avec `SITE_DIR`, une clé introuvable est désormais ignorée (Git utilise la configuration du développeur) ; sans `SITE_DIR`, le message d'erreur explique à quoi elle sert.
 
+- **Entrées sans liste `photos`** (retour de Victor, 15 novembre) : Esquisse affichait « 0 photo publiée » et rangeait toutes les images dans « non publiées », alors que le thème, dans son repli, les publie toutes ; pire, ajouter une photo puis enregistrer écrivait une liste réduite à cette photo et le site perdait les autres. Désormais (`photos::effective`), une entrée sans `photos` montre exactement ce que publie le site (toutes les images du dossier par nom, titres et légendes de `resources`), avec une explication ; enregistrer sans toucher aux photos n'écrit rien ; la première vraie modification écrit la liste complète (le site garde toutes ses photos).
+
 ### Étape 3
 
 - **Écriture de `photos`** (3.1) : nouvelle variante `YamlValue::Records` (liste de tables en style bloc). Les valeurs simples sont écrites sans guillemets quand c'est sans ambiguïté (`src: DSCF1262.jpeg`, `title: Face à face`), entre guillemets sinon ; les clés non gérées d'une photo (`alt`…) sont gardées, leur valeur réécrite en style « en ligne » si elle est complexe (seule réécriture : le bloc `photos` ne contient normalement que des valeurs simples).
