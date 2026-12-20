@@ -29,7 +29,7 @@ npm ci && npm run build             # reconstruit static/editor.js (versionné)
 npm test                            # tests JavaScript, avant tout commit qui touche editor/
 
 # Image Docker (étape 6) : besoin du réseau, jamais dans cargo test
-scripts/essai-image.sh              # construit l'image (Hugo 0.169.0) et l'essaie de bout en bout
+scripts/essai-image.sh              # construit l'image (Hugo 0.170.0) et l'essaie de bout en bout
 ```
 
 Compiler et tester Esquisse ne demande jamais Node : `static/editor.js` est versionné. Un test `cargo test` échoue si ce fichier n'est plus à jour par rapport aux sources de `editor/`.

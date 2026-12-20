@@ -116,7 +116,7 @@ Le plan est validé ; ses propositions sont retenues, avec les informations suiv
 2. **Seulement la dernière publication**, comme le cadrage.
 3. **Publications faites hors d'Esquisse** : montrées dans l'historique, marquées, jamais annulables depuis Esquisse.
 4. **Taille de l'image** : objectif « moins de 100 Mo compressés » (environ 190 Mo sur le disque, Hugo extended en pesant 63).
-5. **Version de Hugo : 0.169.0**, celle du build Dokploy du site, dans l'image (`HUGO_VERSION=0.169.0`) et dans l'intégration continue. La machine de développement a une version plus récente (0.172) : les tests locaux n'en dépendent pas, mais l'essai de l'image se fera avec 0.169.0.
+5. **Version de Hugo : 0.170.0**, celle du build Dokploy du site (son `Dockerfile` : `HUGO_VERSION=0.170.0`, et non 0.169.0 comme annoncé d'abord ; corrigé le 20 décembre 2026 en préparant le déploiement), dans l'image et dans l'intégration continue. La machine de développement a une version plus récente (0.172) : les tests locaux n'en dépendent pas, mais l'essai de l'image se fait avec 0.170.0.
 6. **Architecture : `amd64`** seulement.
 7. **Registre : `ghcr.io/victorprouff/esquisse`** (compte GitHub `victorprouff`, à confirmer au premier lancement du workflow). Tant que le dépôt est privé, l'image l'est aussi : Dokploy aura besoin d'un jeton en lecture seule, documenté en 6.6.
 8. **Numéro de version** : `0.6.0` à la fin de l'étape 6, `1.0.0` après le test avec Michel.

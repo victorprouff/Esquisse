@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-12-20 (étape 6.2)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-12-20 (étape 6.4)
 
 ## État des étapes
 
@@ -36,9 +36,9 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 5.4 Mode Édition : blocs Photo et Galerie | fait | a32c595 |
 | 5.5 Mode Source et bascule | fait | c2a13e0 |
 | 6.1 Historique | fait | 97f35c4 |
-| 6.2 Annuler la dernière publication | fait | (ce commit) |
+| 6.2 Annuler la dernière publication | fait | 4c18528 |
 | 6.3 Messages d'erreur clairs | à faire | |
-| 6.4 Image Docker | à faire | |
+| 6.4 Image Docker | fait | (ce commit) |
 | 6.5 Intégration continue et publication de l'image | à faire | |
 | 6.6 Documentation d'installation | à faire | |
 
@@ -254,6 +254,11 @@ _(quoi, pourquoi, alternative écartée)_
 - **Verrous** (6.2) : refus si une entrée touchée est verrouillée par quelqu'un d'autre, même verrou expiré (nouvelle méthode `LockManager::holder`) : « Victor Prouff modifie série « X » : attendez la fin de sa modification pour annuler. » (formulation sans pronom genré). Vérifié avant la transaction (les verrous sont en mémoire) ; la vérification de l'identifiant après le `pull` garantit que l'analyse de la publication (dossiers, fusion) porte bien sur ce qui est annulé. Entrées supprimées par l'annulation : verrou oublié et photos en attente effacées, comme une suppression.
 - **Constat** (6.2) : les pages ne récupèrent le dépôt distant qu'au plus toutes les 30 secondes (`REFRESH_INTERVAL`), donc la page de confirmation peut montrer une publication déjà dépassée ; c'est sans danger, l'annulation refait un `pull` et refuse si la dernière publication a changé.
 - **Tests** (6.2) : `tests/web_undo.rs` (4) : annuler une modification de titre = fichier identique **à l'octet près**, message et auteur sur le dépôt distant, historique non réécrit, annuler l'annulation ; annuler une création (dossier retiré) et une suppression (dossier et 9 photos rétablis) avec les phrases de confirmation ; refus sans jeton CSRF, quand quelqu'un a publié entre-temps (rien d'envoyé), entrée verrouillée par un autre (pas de bouton), publication du thème (pas de bouton, POST refusé) ; envoi refusé par le dépôt distant : rien ne reste (commit local retiré, copie propre), nouvelle tentative réussie ensuite. Essai dans le navigateur : modification puis annulation, `git diff` vide entre l'avant et l'après.
+- **Image Docker** (6.4, faite avant la 6.3 à la demande de Victor, pour essayer le déploiement sur son site photo) : `Dockerfile` multi-étapes (`rust:1.99-slim-trixie`, dépendances dans une couche à part ; image finale `debian:trixie-slim` + git, openssh-client, ca-certificates, tzdata), **Hugo extended 0.170.0** vérifié par SHA-256 — et non 0.169.0 : le `Dockerfile` du site photo utilise 0.170.0 (plan et `CLAUDE.md` corrigés). Utilisateur uid 1000, `/data` en volume, `HOME=/data`, `ENTRYPOINT esquisse`, `CMD serve`. Taille : ~92 Mo compressés (objectif < 100 Mo, de peu ; 369 Mo sur disque).
+- **`esquisse health`** (6.4) : `GET <chemin>/health` en HTTP brut (bibliothèque standard), ne lit que `CMS_LISTEN` et `CMS_PUBLIC_URL` (un problème de configuration ailleurs ne marque pas un serveur en marche comme malade). Sert au `HEALTHCHECK`.
+- **Clés d'hôte SSH** (6.4) : clés de GitHub récupérées sur `api.github.com/meta` (HTTPS), versionnées dans `docker/github_known_hosts` et copiées dans `/etc/ssh/ssh_known_hosts`. `GIT_SSH_KNOWN_HOSTS` (fichier, ou contenu si la valeur contient une espace, écrit dans `DATA_DIR/ssh_known_hosts`) : vérification stricte (`StrictHostKeyChecking=yes`). Sinon `accept-new` comme avant, avec un avertissement au démarrage. `GitAuth::SshKey` porte désormais le fichier.
+- **Script** `scripts/essai-image.sh` : construit l'image (ou `SANS_CONSTRUCTION=1`), vérifie la taille, lance le conteneur contre une copie du site de test et un dépôt nu, puis santé, uid 1000 (aucun processus root), connexion, création poussée, historique, annulation poussée, aucun secret dans le journal. Réussi 7 fois de suite. **Constat** : avec `set -o pipefail`, `git log | head -1` ou `curl | grep -q` échouent par intermittence (SIGPIPE) : le script n'en utilise plus.
+- **Tests** (6.4) : `tests/health.rs` (3 : adresses, serveur en marche sous son chemin, serveur arrêté), `GIT_SSH_KNOWN_HOSTS` (config), options SSH strictes (repo).
 - Taille : `static/editor.js` fait 122 Ko compressés après 5.4 (voir le point à valider de 5.2).
 
 ## Points à valider par Victor

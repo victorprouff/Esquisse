@@ -37,6 +37,9 @@ pub enum Command {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Vérifie que le serveur lancé répond (pour le HEALTHCHECK de Docker) :
+    /// code de sortie 0 s'il répond, 1 sinon. Lit CMS_LISTEN et CMS_PUBLIC_URL.
+    Health,
     /// Valide la configuration et le contrat de thème, et affiche toutes les erreurs.
     Check {
         /// Ne valider que le contrat du site situé dans ce dossier (sans configuration).
@@ -55,8 +58,23 @@ pub fn run(cli: Cli) -> anyhow::Result<()> {
             Ok(())
         }
         Command::Check { site } => check(site),
+        Command::Health => health(),
         Command::MigratePhotos { site, dry_run } => migrate_photos(&site, dry_run),
     }
+}
+
+/// Probes the running server. Reads only the two variables it needs, so a
+/// configuration problem elsewhere does not mark a running server unhealthy.
+fn health() -> anyhow::Result<()> {
+    let listen = std::env::var("CMS_LISTEN").unwrap_or_else(|_| "0.0.0.0:8080".to_string());
+    let listen = listen
+        .trim()
+        .parse()
+        .with_context(|| format!("CMS_LISTEN : adresse « {listen} » invalide"))?;
+    let base = crate::health::base_path(&std::env::var("CMS_PUBLIC_URL").unwrap_or_default());
+    crate::health::probe(listen, &base, std::time::Duration::from_secs(3))?;
+    println!("ok");
+    Ok(())
 }
 
 /// Reads a password (twice, without echo, on a terminal; one line from stdin

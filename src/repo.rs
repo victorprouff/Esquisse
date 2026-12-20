@@ -12,7 +12,7 @@ use base64::Engine;
 use tokio::process::Command;
 use tokio::sync::{Mutex, MutexGuard};
 
-use crate::config::{Config, GitAuth};
+use crate::config::{Config, GitAuth, KnownHosts};
 
 /// Maximum duration of a single Git command.
 pub const GIT_TIMEOUT: Duration = Duration::from_secs(60);
@@ -95,9 +95,16 @@ impl Repo {
     /// is, or a clone of `GIT_REPO` in `DATA_DIR/repo` (cloned if missing,
     /// fast-forwarded otherwise).
     pub async fn from_config(config: &Config) -> Result<Repo, RepoError> {
+        let auth = match &config.git_auth {
+            GitAuth::SshKey(key, _) => GitAuth::SshKey(
+                key.clone(),
+                known_hosts_file(config).map_err(RepoError::Spawn)?,
+            ),
+            other => other.clone(),
+        };
         let remote = config.git_repo.as_ref().map(|url| Remote {
             url: url.clone(),
-            auth: config.git_auth.clone(),
+            auth,
         });
         match &config.site_dir {
             Some(dir) => Repo::open(dir, &config.git_branch, remote.map(|r| r.auth)).await,
@@ -440,21 +447,56 @@ impl Repo {
     }
 }
 
+/// File of trusted SSH host keys: `GIT_SSH_KNOWN_HOSTS` as given, or its
+/// content written to `DATA_DIR/ssh_known_hosts`.
+fn known_hosts_file(config: &Config) -> std::io::Result<Option<PathBuf>> {
+    match &config.ssh_known_hosts {
+        Some(KnownHosts::File(path)) => Ok(Some(path.clone())),
+        Some(KnownHosts::Content(text)) => {
+            std::fs::create_dir_all(&config.data_dir)?;
+            let path = config.data_dir.join("ssh_known_hosts");
+            let mut text = text.trim().to_string();
+            text.push('\n');
+            std::fs::write(&path, text)?;
+            Ok(Some(path))
+        }
+        None => {
+            tracing::warn!(
+                "GIT_SSH_KNOWN_HOSTS absente : la clé d'un serveur Git inconnu sera acceptée au premier contact (GitHub est déjà connu de l'image Docker)"
+            );
+            Ok(None)
+        }
+    }
+}
+
 /// Environment variables carrying the remote credentials, and the secret
 /// values to scrub from messages.
 fn auth_env(auth: &GitAuth) -> (Vec<(String, String)>, Vec<String>) {
     match auth {
         GitAuth::None => (Vec::new(), Vec::new()),
-        GitAuth::SshKey(key) => (
-            vec![(
-                "GIT_SSH_COMMAND".into(),
-                format!(
-                    "ssh -i '{}' -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o BatchMode=yes",
-                    key.display().to_string().replace('\'', "'\\''")
+        GitAuth::SshKey(key, known_hosts) => {
+            let quote = |p: &Path| format!("'{}'", p.display().to_string().replace('\'', "'\\''"));
+            // Known host keys: checked strictly. Otherwise the system file
+            // (GitHub's keys in the Docker image) is still checked, and an
+            // unknown server is trusted on first contact.
+            let hosts = match known_hosts {
+                Some(file) => format!(
+                    "-o StrictHostKeyChecking=yes -o UserKnownHostsFile={}",
+                    quote(file)
                 ),
-            )],
-            Vec::new(),
-        ),
+                None => "-o StrictHostKeyChecking=accept-new".to_string(),
+            };
+            (
+                vec![(
+                    "GIT_SSH_COMMAND".into(),
+                    format!(
+                        "ssh -i {} -o IdentitiesOnly=yes {hosts} -o BatchMode=yes",
+                        quote(key)
+                    ),
+                )],
+                Vec::new(),
+            )
+        }
         GitAuth::Token(token) => {
             // The token travels in an HTTP header passed through the
             // environment: it is never written in the URL, in .git/config,
@@ -590,6 +632,26 @@ mod tests {
         };
         let s = runner.summarize(b"fatal: https://tok123@host/ failed", b"");
         assert!(!s.contains("tok123"), "{s}");
+    }
+
+    #[test]
+    fn ssh_host_keys_are_strict_when_known() {
+        let key = PathBuf::from("/run/secrets/cle");
+        let (env, _) = auth_env(&GitAuth::SshKey(key.clone(), None));
+        assert!(
+            env[0].1.contains("StrictHostKeyChecking=accept-new"),
+            "{}",
+            env[0].1
+        );
+        let hosts = PathBuf::from("/data/ssh_known_hosts");
+        let (env, _) = auth_env(&GitAuth::SshKey(key, Some(hosts)));
+        assert!(
+            env[0].1.contains(
+                "-o StrictHostKeyChecking=yes -o UserKnownHostsFile='/data/ssh_known_hosts'"
+            ),
+            "{}",
+            env[0].1
+        );
     }
 
     #[test]

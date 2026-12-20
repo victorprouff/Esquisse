@@ -68,10 +68,19 @@ pub struct PublicUrl {
 pub enum GitAuth {
     /// No credentials (local path, `file://`, or credentials handled elsewhere).
     None,
-    /// Deploy key used through `GIT_SSH_COMMAND`.
-    SshKey(PathBuf),
+    /// Deploy key used through `GIT_SSH_COMMAND`, and the file of trusted
+    /// host keys (`GIT_SSH_KNOWN_HOSTS`), if any: host keys are then checked
+    /// strictly instead of being trusted on first contact.
+    SshKey(PathBuf, Option<PathBuf>),
     /// HTTPS token sent in an HTTP header, never written in the URL.
     Token(Secret<String>),
+}
+
+/// `GIT_SSH_KNOWN_HOSTS`: a `known_hosts` file, or its content.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KnownHosts {
+    File(PathBuf),
+    Content(String),
 }
 
 /// Complete configuration.
@@ -84,6 +93,8 @@ pub struct Config {
     pub git_repo: Option<String>,
     pub git_branch: String,
     pub git_auth: GitAuth,
+    /// Trusted SSH host keys of the Git server (`GIT_SSH_KNOWN_HOSTS`).
+    pub ssh_known_hosts: Option<KnownHosts>,
     /// Local working copy used directly instead of a clone (development, tests).
     pub site_dir: Option<PathBuf>,
     pub site_public_url: String,
@@ -270,19 +281,36 @@ impl Config {
                         key.display()
                     ));
                 }
-                GitAuth::SshKey(key)
+                GitAuth::SshKey(key, None)
             }
             (None, Some(token)) => GitAuth::Token(Secret(token)),
             (None, None) => GitAuth::None,
         };
         if let Some(repo) = &git_repo {
-            if site_dir.is_none() && is_ssh_url(repo) && !matches!(git_auth, GitAuth::SshKey(_)) {
+            if site_dir.is_none() && is_ssh_url(repo) && !matches!(git_auth, GitAuth::SshKey(..)) {
                 r.errors.push(
                     "GIT_SSH_KEY_FILE est obligatoire pour un dépôt en SSH (clé de déploiement)"
                         .to_string(),
                 );
             }
         }
+
+        // A value with a space is the content of a known_hosts file
+        // (« github.com ssh-ed25519 AAAA… »), otherwise a path.
+        let ssh_known_hosts = r.var("GIT_SSH_KNOWN_HOSTS").map(|raw| {
+            if raw.trim().contains(char::is_whitespace) {
+                KnownHosts::Content(raw)
+            } else {
+                let path = PathBuf::from(raw.trim());
+                if !path.is_file() {
+                    r.errors.push(format!(
+                        "GIT_SSH_KNOWN_HOSTS : le fichier {} n'existe pas (clés publiques du serveur Git, au format known_hosts, ou ce contenu directement)",
+                        path.display()
+                    ));
+                }
+                KnownHosts::File(path)
+            }
+        });
 
         let site_public_raw = r.var("SITE_PUBLIC_URL");
         let site_public_url = r
@@ -327,6 +355,7 @@ impl Config {
                 git_repo,
                 git_branch,
                 git_auth,
+                ssh_known_hosts,
                 site_dir,
                 site_public_url,
                 hugo_bin,
@@ -705,7 +734,37 @@ mod tests {
         let key = dir.path().join("key");
         std::fs::write(&key, "fake").unwrap();
         env.insert("GIT_SSH_KEY_FILE".into(), key.display().to_string());
-        assert_eq!(load(&env).unwrap().git_auth, GitAuth::SshKey(key));
+        assert_eq!(load(&env).unwrap().git_auth, GitAuth::SshKey(key, None));
+    }
+
+    #[test]
+    fn ssh_known_hosts_is_a_file_or_its_content() {
+        let mut env = base_env();
+        env.insert(
+            "GIT_SSH_KNOWN_HOSTS".into(),
+            "forge.example.fr ssh-ed25519 AAAAC3Nza".into(),
+        );
+        assert_eq!(
+            load(&env).unwrap().ssh_known_hosts,
+            Some(KnownHosts::Content(
+                "forge.example.fr ssh-ed25519 AAAAC3Nza".into()
+            ))
+        );
+        env.insert(
+            "GIT_SSH_KNOWN_HOSTS".into(),
+            "/nulle/part/known_hosts".into(),
+        );
+        let err = load(&env).unwrap_err();
+        assert!(err.errors[0].contains("GIT_SSH_KNOWN_HOSTS"), "{err}");
+        let file = tempfile::NamedTempFile::new().unwrap();
+        env.insert(
+            "GIT_SSH_KNOWN_HOSTS".into(),
+            file.path().display().to_string(),
+        );
+        assert_eq!(
+            load(&env).unwrap().ssh_known_hosts,
+            Some(KnownHosts::File(file.path().to_path_buf()))
+        );
     }
 
     #[test]
