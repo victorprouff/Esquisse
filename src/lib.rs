@@ -10,6 +10,7 @@ pub mod clock;
 pub mod config;
 pub mod content;
 pub mod contract;
+pub mod history;
 pub mod images;
 pub mod locks;
 pub mod preview;

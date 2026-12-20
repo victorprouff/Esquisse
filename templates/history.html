@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+<a class="back" href="{{ back_href }}">{{ back_label }}</a>
+<h1>{{ heading }}</h1>
+{% if rows.is_empty() %}
+<p class="empty">Aucune publication pour l'instant.</p>
+{% else %}
+<ol class="history">
+  {% for r in rows %}
+  <li class="history-item">
+    <p class="history-what">{{ r.what }}</p>
+    <p class="history-meta"><strong>{{ r.who }}</strong> · {{ r.when }}
+      {% if r.pending %}<span class="badge badge-locked">Pas encore en ligne</span>{% endif %}
+      {% if r.outside %}<span class="badge">Faite en dehors d'Esquisse</span>{% endif %}
+    </p>
+    {% if !r.entries.is_empty() %}
+    <ul class="history-entries">
+      {% for e in r.entries %}
+      <li>{% if let Some(href) = e.href %}<a href="{{ href }}">{{ e.label }}</a>{% else %}{{ e.label }}{% endif %}{% if !e.what.is_empty() %} : {{ e.what }}{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ol>
+{% endif %}
+{% if newer_href.is_some() || older_href.is_some() %}
+<nav class="history-pages" aria-label="Pages de l'historique">
+  {% if let Some(href) = newer_href %}<a class="button" href="{{ href }}">← Plus récent</a>{% endif %}
+  {% if let Some(href) = older_href %}<a class="button" href="{{ href }}">Plus ancien →</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

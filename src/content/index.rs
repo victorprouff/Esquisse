@@ -81,6 +81,12 @@ pub fn is_entry_name(ct: &ContentType, name: &str) -> bool {
         && !ct.exclude.iter().any(|e| e == name)
 }
 
+/// One entry, if its folder exists (title, date…).
+pub fn entry_info(site: &Path, ct: &ContentType, slug: &str) -> Option<EntryInfo> {
+    let dir = entry_dir(site, ct, slug)?;
+    Some(read_entry(&dir.join(ENTRY_FILE), slug.to_string()))
+}
+
 /// Lists the entries of a type, sorted as the contract asks.
 pub fn list_entries(site: &Path, ct: &ContentType) -> Result<Vec<EntryInfo>, ContentError> {
     let folder = site.join(&ct.folder);

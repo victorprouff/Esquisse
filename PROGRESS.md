@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-12-20 (étape 5.5, fin de l'étape 5)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-12-20 (étape 6.1)
 
 ## État des étapes
 
@@ -34,7 +34,13 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 5.2 Paquet de l'éditeur | fait | 1b41a8f |
 | 5.3 Mode Édition : le texte | fait | 4560d99 |
 | 5.4 Mode Édition : blocs Photo et Galerie | fait | a32c595 |
-| 5.5 Mode Source et bascule | fait | (ce commit) |
+| 5.5 Mode Source et bascule | fait | c2a13e0 |
+| 6.1 Historique | fait | (ce commit) |
+| 6.2 Annuler la dernière publication | à faire | |
+| 6.3 Messages d'erreur clairs | à faire | |
+| 6.4 Image Docker | à faire | |
+| 6.5 Intégration continue et publication de l'image | à faire | |
+| 6.6 Documentation d'installation | à faire | |
 
 ## Décisions prises en autonomie
 
@@ -238,6 +244,11 @@ _(quoi, pourquoi, alternative écartée)_
 - **Sans JavaScript** (5.5) : test ajouté : zone de texte complète envoyée, bouton « Aperçu » en nouvel onglet, enregistrement d'une modification = une seule ligne changée dans le commit (le formulaire envoie `\r\n` comme un navigateur ; le fichier garde ses `\n`).
 - **Tests** (5.5) : JavaScript 75 (+5 : bascules, démarrage en Source, mémorisation, catalogue gardé, scénario de l'étape 5). Rust : 260 tests, `--no-default-features` sans échec. Essai à la main dans le navigateur : bascules (blocs retirés puis rendus, texte identique, aucun événement de saisie), Source, Aperçu ouvert / fermé depuis le sélecteur, format téléphone (trois boutons de 108 px, pas de débordement). Taille : `static/editor.js` 124 Ko compressés.
 - **Étape 5 terminée.** Reste la validation manuelle prévue au cadrage : écrire une page complète avec photos sur ordinateur (Firefox, Chrome) et sur un vrai iPhone (Safari) et un vrai Android (Chrome).
+- **Étape 6 : plan et décisions** : `docs/plan-etape-6.md`, validé par Victor le 20 décembre 2026 (toute personne connectée peut annuler ; seulement la dernière publication ; publications hors Esquisse montrées mais jamais annulables ; image : moins de 100 Mo compressés, **Hugo 0.169.0** comme le build du site, `amd64`, `ghcr.io/victorprouff/esquisse`, version `0.6.0` en fin d'étape). Branche `dev/etape-6` créée depuis `dev/etapes-4-5` (pas encore fusionnée dans `main`) : à fusionner après elle. `CLAUDE.md` à jour.
+- **Historique, bibliothèque** (6.1) : module `history`. Une seule commande `git log -z --no-renames --name-status --first-parent` (format à séparateurs `\x1e`/`\x1f`, chemins jamais entre guillemets grâce à `-z`), 31 publications lues pour en montrer 30 et savoir s'il y en a d'autres. Chaque fichier est rattaché à son entrée : page unique (fichier exact), sinon le **dossier de type le plus précis** (`content/series/x/…` est une série même si les pages vivent dans `content`), avec la règle des noms d'entrée existante (`_`, `.`, `exclude`). Un fichier hors des dossiers du contrat, ou une fusion, marque la publication « faite en dehors d'Esquisse ». Par entrée : créée / supprimée / modifiée (le fichier `index.md` ou la page unique), photos ajoutées / retirées / remplacées (fichiers image du dossier). « Pas encore en ligne » = commits locaux absents de la branche distante (`Repo::unpushed_ids`).
+- **Historique, page** (6.1) : `/history`, lien « Historique » dans la barre du haut (toutes les pages connectées) et lien « Historique de la série » sous le titre du formulaire (`?entry=serie/slug`, `?single=id` : deux paramètres plutôt qu'un préfixe `single/`, pour qu'un type nommé « single » ne soit pas ambigu ; entrée inconnue ou nom dangereux = 404). Le message affiché est celui du commit **sans le prénom de l'auteur** qu'Esquisse met en tête (« Michel : nouvelle série… » par Michel → « Nouvelle série… ») ; un message écrit ailleurs reste tel quel. Dates en clair à l'heure locale du serveur (`fr::human_moment` : « aujourd'hui à 14 h 32 », « hier à 9 h 05 », « le 1er décembre à 8 h 00 », l'année si ce n'est pas la même). Entrées : titre actuel et lien si elle existe encore, sinon son nom de dossier sans lien. Accord en genre (« série créée », « carnet créé »). Jamais d'identifiant de commit ni de nom de fichier (testé). « ← Plus récent » / « Plus ancien → ».
+- **Constat** (6.1) : Git retire lui-même les `<` et `>` d'un nom d'auteur ; l'échappement HTML est testé avec `&`.
+- **Tests** (6.1) : 3 tests unitaires (rattachement, lecture de la sortie de `git log`, résumé par entrée) + 1 pour les dates + 1 pour le message ; `tests/web_history.rs` (3) : ordre, auteur, entrées et liens, photo ajoutée, création, suppression (sans lien), commit du thème marqué, commit local « pas encore en ligne », nom échappé, pagination à 30, historique d'une série et d'une page unique, filtres inconnus = 404. Essai dans le navigateur sur le site d'essai (ordinateur et 375 px).
 - Taille : `static/editor.js` fait 122 Ko compressés après 5.4 (voir le point à valider de 5.2).
 
 ## Points à valider par Victor

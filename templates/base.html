@@ -21,6 +21,7 @@
 <header class="topbar">
   <a class="topbar-site" href="{{ ctx.base }}/">{{ ctx.site_title }}</a>
   {% if let Some(name) = ctx.user_name %}
+  <a class="topbar-link" href="{{ ctx.base }}/history">Historique</a>
   <form class="topbar-user" method="post" action="{{ ctx.base }}/logout">
     <span class="topbar-name">{{ name }}</span>
     <input type="hidden" name="csrf" value="{{ ctx.csrf }}">

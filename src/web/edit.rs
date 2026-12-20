@@ -45,6 +45,9 @@ pub struct EditPage {
     /// The theme's photo and gallery shortcodes, as JSON, for the text
     /// editor's blocks (`data-shortcodes` on the form).
     pub shortcodes_json: String,
+    /// This entry's history (step 6.1) and the link's text.
+    pub history_href: String,
+    pub history_label: String,
 }
 
 /// A photo in the photo manager.
@@ -174,6 +177,17 @@ pub fn edit_page(
             .unwrap_or_else(|_| "[]".to_string()),
         base_hash: page.base_hash,
         draft: loaded.doc.summary().draft,
+        history_href: match target {
+            Target::Entry { ct, slug } => state.url(&format!("/history?entry={}/{slug}", ct.id)),
+            Target::Single { single } => state.url(&format!("/history?single={}", single.id)),
+        },
+        history_label: match target {
+            Target::Entry { ct, .. } => format!(
+                "Historique {}",
+                super::fr::of_definite(&ct.label, super::fr::feminine(ct))
+            ),
+            Target::Single { single } => format!("Historique : {}", single.label),
+        },
         delete_href: match target {
             Target::Entry { ct, slug } => Some(state.url(&format!("/delete/{}/{slug}", ct.id))),
             Target::Single { .. } => None,

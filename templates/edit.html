@@ -6,6 +6,7 @@
 {% block content %}
 <a class="back" href="{{ ctx.base }}/">← Retour à la liste</a>
 <h1>{{ heading }}{% if draft %} <span class="badge badge-draft">Brouillon</span>{% endif %}</h1>
+<a class="history-link" href="{{ history_href }}">{{ history_label }}</a>
 {% if let Some(msg) = notice %}<p class="notice notice-ok" role="status">{{ msg }}</p>{% endif %}
 {% if let Some(msg) = error %}<p class="notice notice-error" role="alert">{{ msg }}</p>{% endif %}
 {% if let Some(lock) = lock %}

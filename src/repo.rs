@@ -390,6 +390,16 @@ impl Repo {
         Ok(out.trim().parse().unwrap_or(0))
     }
 
+    /// Ids of the local commits not yet on the remote-tracking branch.
+    pub async fn unpushed_ids(&self) -> Result<Vec<String>, RepoError> {
+        if !self.has_remote {
+            return Ok(Vec::new());
+        }
+        let range = format!("{}..HEAD", self.tracking_ref());
+        let out = self.git(&["rev-list", &range]).await?;
+        Ok(out.lines().map(|l| l.trim().to_string()).collect())
+    }
+
     /// Problems worth reporting at startup: uncommitted files, unpushed
     /// commits. Nothing is modified.
     pub async fn health_warnings(&self) -> Vec<String> {

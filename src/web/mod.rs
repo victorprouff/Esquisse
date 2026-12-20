@@ -8,6 +8,7 @@ mod create;
 mod edit;
 mod form_view;
 pub mod fr;
+mod history;
 mod login;
 mod pages;
 mod photos;
@@ -393,6 +394,7 @@ pub fn router(state: AppState) -> Router {
             post(preview::request_entry),
         )
         .route(&p("/preview/single/{id}"), post(preview::request_single))
+        .route(&p("/history"), get(history::show))
         .route(&p("/single/{id}/create"), post(create::create_single))
         .route(
             &p("/single/{id}"),
