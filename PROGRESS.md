@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-12-20 (plan des étapes 4 et 5)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-12-20 (étape 4.1)
 
 ## État des étapes
 
@@ -27,7 +27,7 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 3.5 Date depuis les EXIF | fait | 512bdaa |
 | 3.6 Migration du thème « galerie » | fait | 193c571 |
 | 3.7 HEIC | reporté (décision de Victor, 15 novembre 2026) | |
-| 4.1 Compilation d'aperçu | à faire | |
+| 4.1 Compilation d'aperçu | fait | (ce commit) |
 | 4.2 Routes d'aperçu | à faire | |
 | 4.3 Panneau d'aperçu | à faire | |
 | 5.1 Shortcodes : contrat et lecture sans perte | à faire | |
@@ -174,6 +174,13 @@ _(quoi, pourquoi, alternative écartée)_
 - **Éditeur CodeMirror 6 en « aperçu en direct »** plutôt qu'un WYSIWYG à modèle propre (Tiptap/ProseMirror, Milkdown) : le document reste du Markdown, rien n'est régénéré, donc la règle « identique à l'octet près » tient par construction. Contrepartie : les marques Markdown réapparaissent sous le curseur.
 - **Écart au cadrage, validé par Victor** : le cadrage prévoit « zone de texte Markdown avec barre d'outils » et « aucune dépendance JavaScript lourde ». Assoupli pour l'éditeur seulement (≈ 80–90 Ko compressé), avec repli sur la zone de texte sans JavaScript.
 - **Aperçu isolé** : le HTML du thème est servi avec `Content-Security-Policy: sandbox` et dans une `iframe sandbox`, pour qu'aucun script du thème ne puisse agir sur Esquisse.
+
+- **Module `preview`** (4.1) : espace par utilisateur `DATA_DIR/preview/<utilisateur>/` avec `site/` (copie du clone) et `public/` (site compilé). La copie est **incrémentale** : un fichier n'est recopié que si sa taille ou sa date diffère, et la copie reçoit la date de l'original ; un fichier modifié par la surcouche a donc une autre date et revient à l'original à la compilation suivante. `.git` (et les fichiers `.git` des sous-modules) et les liens symboliques sont ignorés. La copie se fait **sous le verrou d'écriture du dépôt**, pour ne jamais copier un enregistrement à moitié écrit.
+- **Surcouche = même code que l'enregistrement** (4.1, pour 4.2) : `Previewer::build` reçoit une fonction qui écrit dans la copie. L'étape de transaction de « Enregistrer » (`|dir| … -> Prepared`) travaille déjà sur un dossier : en 4.2, elle sera extraite pour servir aux deux, ce qui garantit que l'aperçu montre exactement ce que « Publier » produirait.
+- **Une seule compilation Hugo à la fois sur l'instance** (4.1), au lieu de deux prévues au plan : le cache des images traitées par Hugo est **partagé** par tous les utilisateurs (`DATA_DIR/cache/hugo-resources`, via `HUGO_RESOURCEDIR`) et deux Hugo qui l'écrivent en même temps pourraient abîmer une image. Avec le cache, une recompilation du site de test prend 0,14 s (la toute première : 27 s pour 198 images). Pour un même utilisateur, seule la demande la plus récente est compilée (les demandes en attente plus anciennes finissent en « remplacée »).
+- **Cache de Hugo par variables d'environnement** (4.1) : `hugo list all` (correspondance fichier → adresse de la page) refuse `--cacheDir` ; `HUGO_CACHEDIR` et `HUGO_RESOURCEDIR` servent aux deux commandes, lancées en parallèle. Adresses rendues relatives à la racine du site (le chemin de base de `baseURL` est retiré), pour fonctionner aussi avec un site servi sous un sous-chemin.
+- **Hugo en snap et `/tmp`** (4.1) : un Hugo installé en snap ne lit pas `/tmp`, où se trouve `DATA_DIR` par défaut en local (avec `SITE_DIR`). En cas d'échec de compilation dans `/tmp`, le message le dit et propose de placer `DATA_DIR` dans le dossier personnel. À revoir en 4.2 si c'est gênant à l'usage (ex. défaut local dans `~/.cache/esquisse`).
+- **Tests d'aperçu** (4.1) : `tests/preview.rs`, ignorés proprement sans Hugo. Ils partagent un cache Hugo conservé entre deux exécutions (`target/tmp/hugo-cache-apercu`) et s'exécutent l'un après l'autre : 5 s au lieu de 30 s par test. Le premier compare l'aperçu sans modification, fichier par fichier, au site compilé à la main par Hugo : identiques.
 
 ## Points à valider par Victor
 

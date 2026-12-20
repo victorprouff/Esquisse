@@ -12,5 +12,6 @@ pub mod content;
 pub mod contract;
 pub mod images;
 pub mod locks;
+pub mod preview;
 pub mod repo;
 pub mod web;
