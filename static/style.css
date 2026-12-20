@@ -91,7 +91,7 @@ h2 { font-size: 1.25rem; margin: 0; }
 @media (min-width: 640px) { .topbar-name { display: inline; } }
 
 .page {
-  max-width: 46rem;
+  max-width: 96rem;
   margin: 0 auto;
   padding: 1rem max(1rem, env(safe-area-inset-left)) 6rem;
 }
