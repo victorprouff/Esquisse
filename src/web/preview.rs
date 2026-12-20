@@ -332,6 +332,12 @@ fn preview_response(
         header::X_FRAME_OPTIONS,
         HeaderValue::from_static("SAMEORIGIN"),
     );
+    // The page's origin is opaque (`null`): fonts, always fetched in CORS
+    // mode, need this. Reading the files still requires the secret address.
+    h.insert(
+        header::ACCESS_CONTROL_ALLOW_ORIGIN,
+        HeaderValue::from_static("*"),
+    );
     h.insert(
         header::REFERRER_POLICY,
         HeaderValue::from_static("no-referrer"),
@@ -362,12 +368,18 @@ fn etag_of(meta: &std::fs::Metadata) -> String {
     format!("\"{:x}-{modified:x}\"", meta.len())
 }
 
-/// Adds the small script that keeps the scroll position when the preview
-/// panel is refreshed.
+/// Adapts a compiled page for the sandboxed preview:
+///
+/// - `integrity` attributes are removed: a sandboxed page has an opaque
+///   origin, so the browser cannot check them and refuses the style sheet
+///   or script (they guard against a tampered CDN; Esquisse serves the files
+///   itself);
+/// - the small script that keeps the scroll position when the preview
+///   panel is refreshed is added before `</body>`.
 fn with_frame_script(html: Vec<u8>, src: &str) -> Vec<u8> {
     let tag = format!("<script src=\"{src}\"></script>");
     let text = match String::from_utf8(html) {
-        Ok(t) => t,
+        Ok(t) => without_integrity(&t),
         Err(e) => return e.into_bytes(),
     };
     let lower = text.to_ascii_lowercase();
@@ -375,6 +387,29 @@ fn with_frame_script(html: Vec<u8>, src: &str) -> Vec<u8> {
         Some(i) => format!("{}{tag}{}", &text[..i], &text[i..]).into_bytes(),
         None => format!("{text}{tag}").into_bytes(),
     }
+}
+
+/// Removes ` integrity="…"` (or `'…'`) attributes.
+fn without_integrity(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(i) = rest.find(" integrity=") {
+        let after = &rest[i + " integrity=".len()..];
+        let Some(quote) = after.chars().next().filter(|c| *c == '"' || *c == '\'') else {
+            out.push_str(&rest[..i + 1]);
+            rest = &rest[i + 1..];
+            continue;
+        };
+        match after[1..].find(quote) {
+            Some(end) => {
+                out.push_str(&rest[..i]);
+                rest = &after[1 + end + 1..];
+            }
+            None => break,
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 fn mime_of(path: &std::path::Path) -> &'static str {
@@ -423,6 +458,21 @@ mod tests {
         assert_eq!(safe_relative("a/../b"), None);
         assert_eq!(safe_relative("a\\b"), None);
         assert_eq!(safe_relative("/etc//passwd"), Some("etc/passwd".into()));
+    }
+
+    #[test]
+    fn integrity_attributes_removed() {
+        assert_eq!(
+            without_integrity(
+                r#"<link rel="stylesheet" href="/a.css" integrity="sha256-x+y=="><script src='/b.js' integrity='sha384-z' defer>"#
+            ),
+            r#"<link rel="stylesheet" href="/a.css"><script src='/b.js' defer>"#
+        );
+        assert_eq!(
+            without_integrity("<p> integrity=sans guillemets"),
+            "<p> integrity=sans guillemets"
+        );
+        assert_eq!(without_integrity("rien"), "rien");
     }
 
     #[test]

@@ -335,3 +335,58 @@ input:disabled, textarea:disabled, select:disabled { opacity: 0.75; }
 .photo-caption { font-size: 0.85rem; color: var(--muted); }
 .js .upload-submit { display: none; }
 .js #photo-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+/* ---------------------------------------------------------------- Aperçu */
+.preview-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.preview-panel[hidden] { display: none; }
+.preview-panel iframe {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: #fff;
+}
+.preview-panel.is-busy iframe { opacity: 0.6; transition: opacity 0.2s; }
+.preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem max(1rem, env(safe-area-inset-right)) 0.5rem max(1rem, env(safe-area-inset-left));
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.preview-status { color: var(--muted); font-size: 0.9rem; }
+.preview-error, .preview-warnings { margin: 0.5rem 1rem; white-space: pre-line; }
+.preview-warnings { padding-left: 2rem; font-size: 0.9rem; }
+
+/* Phone: full screen, the way back at the bottom, within thumb reach. */
+@media (max-width: 999.98px) {
+  .preview-bar {
+    order: 2;
+    border-bottom: 0;
+    border-top: 1px solid var(--line);
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  }
+  .preview-bar .button { flex: 1 1 auto; }
+  .preview-status { display: none; }
+  body.preview-open { overflow: hidden; }
+}
+
+/* Wide screen: the form on the left, the page on the right. */
+@media (min-width: 1000px) {
+  .preview-panel {
+    left: auto;
+    width: 50vw;
+    border-left: 1px solid var(--line);
+  }
+  body.preview-open .topbar { width: 50vw; }
+  body.preview-open .page { width: 50vw; max-width: none; margin: 0; padding-inline: 2rem; }
+}

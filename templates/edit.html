@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ heading }}{% endblock %}
-{% block scripts %}<script src="{{ ctx.base }}/static/photos.js?v={{ ctx.version }}" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ ctx.base }}/static/photos.js?v={{ ctx.version }}" defer></script>
+{% if !readonly %}<script src="{{ ctx.base }}/static/preview.js?v={{ ctx.version }}" defer></script>{% endif %}{% endblock %}
 {% block content %}
 <a class="back" href="{{ ctx.base }}/">← Retour à la liste</a>
 <h1>{{ heading }}{% if draft %} <span class="badge badge-draft">Brouillon</span>{% endif %}</h1>
@@ -41,6 +42,16 @@
   {% endif %}
 </form>
 {% if !readonly %}
+{# Preview panel, shown by preview.js: beside the form on a wide screen, full screen on a phone. #}
+<aside id="preview-panel" class="preview-panel" aria-label="Aperçu de la page" hidden>
+  <div class="preview-bar">
+    <span class="preview-status" data-preview-status role="status" aria-live="polite"></span>
+    <button type="button" class="button" data-preview-close>Retour à l'édition</button>
+  </div>
+  <p class="notice notice-error preview-error" data-preview-error role="alert" hidden></p>
+  <ul class="notice notice-warn preview-warnings" data-preview-warnings hidden></ul>
+  <iframe title="Aperçu de la page, telle qu'elle sera publiée" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>
+</aside>
 <div class="secondary-actions">
   <button type="submit" form="edit-form" name="action" value="cancel" class="button" formnovalidate>Annuler les modifications</button>
   {% if let Some(href) = delete_href %}

@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-12-20 (étape 4.2)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-12-20 (étape 4.3)
 
 ## État des étapes
 
@@ -28,8 +28,8 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 3.6 Migration du thème « galerie » | fait | 193c571 |
 | 3.7 HEIC | reporté (décision de Victor, 15 novembre 2026) | |
 | 4.1 Compilation d'aperçu | fait | de15406 |
-| 4.2 Routes d'aperçu | fait | (ce commit) |
-| 4.3 Panneau d'aperçu | à faire | |
+| 4.2 Routes d'aperçu | fait | 5b2b80f |
+| 4.3 Panneau d'aperçu | fait | (ce commit) |
 | 5.1 Shortcodes : contrat et lecture sans perte | à faire | |
 | 5.2 Paquet de l'éditeur | à faire | |
 | 5.3 Mode Édition : le texte | à faire | |
@@ -187,6 +187,10 @@ _(quoi, pourquoi, alternative écartée)_
 - **Routes** (4.2) : `POST /preview/entry/<type>/<slug>` et `POST /preview/single/<id>` (plutôt que `/apercu/<type>/<slug>` au plan, qui se serait mélangé avec les adresses des pages servies). Verrou d'édition et CSRF exigés comme pour « Enregistrer ». Réponse JSON (`url`, `warnings`) pour le script ; sans script, le bouton « Aperçu » (`formaction`, `formtarget="_blank"`) ouvre la page dans un nouvel onglet. Dossier sans `/` final : redirection ; `..` et liens symboliques sortant du site compilé : 404 (la page `404.html` du thème si elle existe). Images et feuilles de style : `ETag` + `no-cache` (revalidées, 304) ; HTML : `no-store`.
 - **Petit script injecté dans les pages d'aperçu** (4.2, pour 4.3) : `static/preview-frame.js`, ajouté avant `</body>`, signale la position de défilement à Esquisse (`postMessage`) et y revient après une mise à jour (`?esq-y=…`) ; le reste du HTML de Hugo n'est pas modifié.
 - **Tests du web** (4.2) : `tests/web_preview.rs` ; le cache d'images de Hugo de l'application de test est un lien vers le cache partagé des tests (`common::share_hugo_cache`).
+
+- **Panneau d'aperçu** (4.3) : `static/preview.js`, facultatif. Écran ≥ 1000 px : formulaire à gauche, page à droite (moitié de l'écran chacun), mise à jour 1,5 s après la dernière frappe et aussitôt après un changement de photos (événement `esquisse:photos` émis par `photos.js`) ; une seule demande à la fois, la suivante part à la fin de la précédente ; une erreur Hugo s'affiche au-dessus de la dernière version réussie ; position de défilement gardée (message de la page d'aperçu, puis `?esq-y=`). Le choix « ouvert / fermé » est mémorisé (`localStorage`). Téléphone : plein écran, « Retour à l'édition » en bas, pas de mise à jour automatique ; Échap referme.
+- **`integrity` retiré des pages d'aperçu** (4.3, trouvé à l'essai dans Firefox) : le thème protège sa feuille de style et son script par `integrity="sha256-…"` ; depuis une page isolée (origine opaque), le navigateur ne peut pas vérifier cette empreinte et **refuse** les fichiers (page sans mise en forme). Seule modification du HTML de Hugo à l'aperçu (en plus du petit script) ; le site publié garde ses attributs. Ajout de `Access-Control-Allow-Origin: *` sur les fichiers d'aperçu pour les polices (toujours chargées en mode CORS) ; la lecture exige toujours l'adresse secrète.
+- **Vérification à l'essai** (4.3) : site de test local (port 8091). Dans le navigateur intégré à l'application : panneau ouvert, une seule recompilation après la saisie d'un titre, titre visible dans la page compilée, dépôt du site inchangé ; disposition téléphone (plein écran, retour en bas) correcte. Ce navigateur **refuse d'afficher les cadres** (`ERR_BLOCKED_BY_CLIENT`) : le rendu de la page dans le panneau a donc été vérifié avec Firefox en mode sans écran sur l'adresse d'aperçu (thème, polices et photos présents, titre non enregistré affiché). **À vérifier par Victor** dans un navigateur ordinaire : la page dans le panneau, à droite.
 
 ## Points à valider par Victor
 

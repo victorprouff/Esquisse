@@ -61,6 +61,12 @@ async fn plain_form_opens_the_compiled_page() {
     assert_eq!(page.status, StatusCode::OK);
     assert!(html_unescape(&page.body).contains("Brume, en aperçu"));
     assert!(page.body.contains("/edition/static/preview-frame.js?v="));
+    // `integrity` cannot be checked from a sandboxed page: removed.
+    assert!(
+        !page.body.contains("integrity="),
+        "attribut integrity restant"
+    );
+    assert_eq!(page.headers["access-control-allow-origin"], "*");
     // Isolated from Esquisse, framed only by it, no address leaked.
     let csp = page.headers["content-security-policy"].to_str().unwrap();
     assert!(csp.starts_with("sandbox allow-scripts"), "{csp}");
@@ -268,4 +274,36 @@ async fn edit_page_without_script_has_the_preview_button() {
     );
     // Esquisse's own pages still refuse to be framed.
     assert_eq!(page.headers["x-frame-options"], "DENY");
+}
+
+#[tokio::test]
+async fn edit_page_has_the_preview_panel_and_script() {
+    let mut app = app().await;
+    app.login().await;
+    let page = app.get(EDIT).await;
+    let body = &page.body;
+    assert!(body.contains("/edition/static/preview.js?v="));
+    assert!(body.contains("id=\"preview-panel\""));
+    // The frame is sandboxed without `allow-same-origin`.
+    let frame = &body[body.find("<iframe").unwrap()..];
+    let frame = &frame[..frame.find('>').unwrap()];
+    assert!(frame.contains("sandbox=\"allow-scripts"), "{frame}");
+    assert!(!frame.contains("allow-same-origin"), "{frame}");
+    assert!(body.contains("Retour à l'édition"));
+
+    for script in ["preview.js", "preview-frame.js"] {
+        let resp = app.get(&format!("/edition/static/{script}")).await;
+        assert_eq!(resp.status, StatusCode::OK, "{script}");
+        assert!(
+            resp.headers["content-type"]
+                .to_str()
+                .unwrap()
+                .starts_with("text/javascript")
+        );
+    }
+
+    // A read-only page (TOML front matter) has no preview script.
+    let page = app.get("/edition/edit/page/archives").await;
+    assert!(page.body.contains("Non modifiable"), "{}", page.body);
+    assert!(!page.body.contains("preview.js"));
 }

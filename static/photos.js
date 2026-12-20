@@ -48,6 +48,8 @@
   }
 
   function refresh() {
+    // The preview panel (preview.js) refreshes itself on this event.
+    document.dispatchEvent(new CustomEvent("esquisse:photos"));
     var cards = list.querySelectorAll(".photo-card");
     var count = section.querySelector("[data-photo-count]");
     if (count) count.textContent = String(cards.length);
