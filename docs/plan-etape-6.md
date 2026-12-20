@@ -4,7 +4,7 @@ Objectif : **qu'Esquisse puisse être installé et utilisé sans moi.** Michel p
 
 Quatre chantiers, repris du cadrage (feuille de route, point 6) : **historique et annulation**, **messages d'erreur clairs**, **image Docker publiée**, **documentation d'installation**.
 
-Même méthode que les étapes précédentes : chaque sous-étape = tests d'abord, puis code, `fmt` + `clippy` + `test`, un commit, `PROGRESS.md` à jour. Branche `dev/etape-6`, créée depuis `main` une fois `dev/etapes-4-5` fusionnée (sinon depuis `dev/etapes-4-5`, à rebaser par Victor). `CLAUDE.md` mis à jour au début de l'étape (branche, ce plan, commandes Docker).
+Même méthode que les étapes précédentes : chaque sous-étape = tests d'abord, puis code, `fmt` + `clippy` + `test`, un commit, `PROGRESS.md` à jour. Branche `dev/etape-6`, créée depuis `dev/etapes-4-5` (pas encore fusionnée dans `main` au début de l'étape) : à fusionner après elle. `CLAUDE.md` mis à jour au début de l'étape (branche, ce plan, commandes Docker).
 
 ---
 
@@ -74,7 +74,7 @@ Règle pour chaque message : **ce qui s'est passé · si le travail est en sécu
 ## 6.5 Intégration continue et publication de l'image
 
 - **`.github/workflows/ci.yml`** : à chaque push et pull request : `cargo fmt --check`, `clippy -D warnings`, `cargo test` (avec Hugo installé à la même version que l'image), `cargo test --no-default-features`, et `npm ci && npm test` dans `editor/` ; le test existant vérifie que `static/editor.js` est à jour.
-- **`.github/workflows/image.yml`** : sur une étiquette `v*` (ex. `v0.6.0`) : construit l'image et la publie sur `ghcr.io/<compte>/esquisse:<version>` et `:latest`, avec les métadonnées OCI (source, version, licence quand elle sera choisie).
+- **`.github/workflows/image.yml`** : sur une étiquette `v*` (ex. `v0.6.0`) : construit l'image et la publie sur `ghcr.io/victorprouff/esquisse:<version>` et `:latest`, avec les métadonnées OCI (source, version, licence quand elle sera choisie).
 - **Version** : celle de `Cargo.toml`, affichée par `esquisse --version` et dans le pied de page de l'interface ; l'étiquette Git doit lui correspondre (vérifié par le workflow).
 - **Je n'écris que les fichiers** : je ne pousse ni étiquette ni image (`git push` interdit). Victor pousse la branche et l'étiquette ; le premier lancement des workflows est vérifié avec lui.
 
@@ -84,7 +84,7 @@ Règle pour chaque message : **ce qui s'est passé · si le travail est en sécu
   1. ce qu'il faut : un site Hugo dans un dépôt Git, un déploiement déjà en place (webhook → build), Dokploy (ou tout hôte Docker derrière un proxy HTTPS) ;
   2. **préparer le thème** : le fichier `cms.toml` (renvoi vers `contrat-theme.md`), `esquisse check --site <dossier>` pour le valider ;
   3. **clé de déploiement** : créer une clé SSH dédiée, l'ajouter au dépôt avec droit d'écriture, la passer en secret Docker ;
-  4. **comptes** : `docker run --rm -it ghcr.io/<compte>/esquisse hash-password`, `… secret` ;
+  4. **comptes** : `docker run --rm -it ghcr.io/victorprouff/esquisse hash-password`, `… secret` ;
   5. **le service dans le compose** (bloc complet repris du cadrage, étiquettes Traefik, sous-chemin `/edition`), fichier d'exemple `deploy/compose.example.yml` ;
   6. **toutes les variables d'environnement** dans un tableau (obligatoire ou non, valeur par défaut, exemple, variante `_FILE`) ;
   7. **premier démarrage** : `check`, contrôle de santé, première connexion ; ce que contient le volume `/data` (rien à sauvegarder, l'outil reclone) ;
@@ -108,16 +108,18 @@ Règle pour chaque message : **ce qui s'est passé · si le travail est en sécu
 
 Aucune nouvelle crate prévue : `git log`/`git revert` passent par le binaire `git` (règle existante), `esquisse health` par la bibliothèque standard. Côté image : paquets Debian `git`, `openssh-client`, `ca-certificates`, `tzdata` et le binaire officiel de Hugo extended.
 
-## À fournir ou à trancher par Victor
+## Décisions de Victor (20 décembre 2026)
 
-1. **Qui peut annuler** : toute personne connectée, ou seulement l'auteur de la publication ? Proposition : **toute personne connectée** (deux utilisateurs de confiance ; la confirmation dit qui a publié quoi).
-2. **Seulement la dernière publication** (comme le cadrage) ; annuler une publication plus ancienne viendra plus tard si le besoin se présente. Proposition : garder.
-3. **Publications faites hors d'Esquisse** (thème, configuration, poussées depuis ton ordinateur) : **montrées** dans l'historique, marquées, **jamais annulables** depuis Esquisse. Proposition : garder.
-4. **Taille de l'image** : le cadrage vise moins de 150 Mo, mais Hugo extended pèse déjà 63 Mo ; avec Debian slim et Git, l'image fera environ **190 Mo** sur le disque (environ 75 Mo à télécharger, compressée). Proposition : objectif **« moins de 100 Mo compressés »** ; alternative : Hugo standard au lieu d'extended (−10 à 15 Mo), seulement si le thème n'en a pas besoin (à vérifier : SCSS, WebP).
-5. **Version de Hugo** dans l'image : elle doit être **la même que celle qui construit le site publié** (sinon l'aperçu peut différer du site). **À fournir : la version de Hugo utilisée par le build Dokploy du site.**
-6. **Architecture** de l'image : `amd64` seulement, ou aussi `arm64` ? **À fournir : l'architecture du VPS.** Proposition : `amd64` seulement pour commencer.
-7. **Registre** : `ghcr.io/<compte>/esquisse`. **À fournir : le compte GitHub.** Tant que le dépôt est privé, l'image l'est aussi : Dokploy aura besoin d'un identifiant de registre (jeton en lecture seule), documenté en 6.6.
-8. **Numéro de version** : proposition `0.6.0` à la fin de l'étape 6 (une version mineure par étape), `1.0.0` après le test avec Michel.
+Le plan est validé ; ses propositions sont retenues, avec les informations suivantes.
+
+1. **Qui peut annuler** : toute personne connectée (la confirmation dit qui a publié quoi).
+2. **Seulement la dernière publication**, comme le cadrage.
+3. **Publications faites hors d'Esquisse** : montrées dans l'historique, marquées, jamais annulables depuis Esquisse.
+4. **Taille de l'image** : objectif « moins de 100 Mo compressés » (environ 190 Mo sur le disque, Hugo extended en pesant 63).
+5. **Version de Hugo : 0.169.0**, celle du build Dokploy du site, dans l'image (`HUGO_VERSION=0.169.0`) et dans l'intégration continue. La machine de développement a une version plus récente (0.172) : les tests locaux n'en dépendent pas, mais l'essai de l'image se fera avec 0.169.0.
+6. **Architecture : `amd64`** seulement.
+7. **Registre : `ghcr.io/victorprouff/esquisse`** (compte GitHub `victorprouff`, à confirmer au premier lancement du workflow). Tant que le dépôt est privé, l'image l'est aussi : Dokploy aura besoin d'un jeton en lecture seule, documenté en 6.6.
+8. **Numéro de version** : `0.6.0` à la fin de l'étape 6, `1.0.0` après le test avec Michel.
 
 ## Hors périmètre
 
