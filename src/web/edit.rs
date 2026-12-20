@@ -39,6 +39,9 @@ pub struct EditPage {
     pub exif_field: Option<String>,
     /// Where the form is sent to build its preview.
     pub preview_action: String,
+    /// A photo the user asked to remove, which the text also shows: the
+    /// removal waits for a confirmation.
+    pub confirm_remove: Option<String>,
 }
 
 /// A photo in the photo manager.
@@ -129,6 +132,7 @@ pub struct PageState<'a> {
     pub notice: Option<String>,
     pub error: Option<String>,
     pub readonly: bool,
+    pub confirm_remove: Option<String>,
 }
 
 pub fn edit_page(
@@ -161,6 +165,7 @@ pub fn edit_page(
         heading: title,
         action: state.url(&target.path()),
         preview_action: state.url(&target.preview_path()),
+        confirm_remove: page.confirm_remove,
         base_hash: page.base_hash,
         draft: loaded.doc.summary().draft,
         delete_href: match target {
@@ -353,6 +358,7 @@ fn show(state: &AppState, session: &Session, target: &Target) -> Response {
             readonly,
             lock,
             photos: None,
+            confirm_remove: None,
         },
     );
     render(StatusCode::OK, &page)
@@ -474,6 +480,7 @@ async fn submit(
                     readonly: false,
                     lock: None,
                     photos: submitted_photos(state, session, target, &pairs),
+                    confirm_remove: None,
                 },
             );
             render(StatusCode::UNPROCESSABLE_ENTITY, &page)
@@ -754,7 +761,16 @@ async fn save(
             } else {
                 "saved"
             };
-            Redirect::to(&state.url(&format!("/?ok={code}"))).into_response()
+            let mut url = format!("/?ok={code}");
+            let missing = missing_photos(state, target);
+            if !missing.is_empty() {
+                let q = url::form_urlencoded::Serializer::new(String::new())
+                    .append_pair("missing", &missing.join(", "))
+                    .finish();
+                url.push('&');
+                url.push_str(&q);
+            }
+            Redirect::to(&state.url(&url)).into_response()
         }
         Err(e) => {
             let (status, message) = match &e {
@@ -773,6 +789,34 @@ async fn save(
             redisplay(state, session, target, pairs, status, message)
         }
     }
+}
+
+/// Photos cited by the blocks of the saved text that are not in the
+/// entry's folder: Hugo will not find them (only a page bundle, `index.md`
+/// or `_index.md`, has files of its own).
+fn missing_photos(state: &AppState, target: &Target) -> Vec<String> {
+    let Ok(contract) = crate::contract::load(state.repo().dir()) else {
+        return Vec::new();
+    };
+    let path = state.repo().dir().join(target.rel_path());
+    let Some(doc) = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|raw| Document::parse(raw).ok())
+    else {
+        return Vec::new();
+    };
+    let bundle = path
+        .file_name()
+        .is_some_and(|n| n == "index.md" || n == "_index.md");
+    let folder = path.parent().map(std::path::Path::to_path_buf);
+    crate::content::shortcodes::cited_files(doc.body(), &contract.contract.shortcodes)
+        .into_iter()
+        .filter(|f| {
+            !bundle
+                || !crate::content::photos::is_safe_src(f)
+                || !folder.as_ref().is_some_and(|d| d.join(f).is_file())
+        })
+        .collect()
 }
 
 /// Shows the form again with the submitted values and an error message.
@@ -826,6 +870,7 @@ pub fn redisplay_with(
             readonly: false,
             lock: None,
             photos: submitted_photos(state, session, target, pairs),
+            confirm_remove: None,
         },
     );
     render(status, &page)
@@ -864,6 +909,7 @@ fn locked(
             readonly: true,
             lock: Some(lock_view(target, &title, holder, expired)),
             photos: submitted_photos(state, session, target, pairs),
+            confirm_remove: None,
         },
     );
     render(StatusCode::CONFLICT, &page)
@@ -901,10 +947,23 @@ fn photo_action_page(
             &state.pending().list(&key),
         )
     });
-    if let Some(gone) = form.apply(action, |n| folder.join(n).is_file()) {
-        state.pending().remove(&key, &gone);
-    }
     let values = loaded.form.submitted(pairs);
+    // A photo the text also shows: ask first (without the script; the
+    // script asks on its own and sends `ph-remove-anyway`).
+    let mut confirm_remove = None;
+    if let crate::content::photos::PhotoAction::Remove(src) = action {
+        let decls = crate::contract::load(state.repo().dir())
+            .map(|l| l.contract.shortcodes)
+            .unwrap_or_default();
+        if crate::content::shortcodes::cited_files(&values.body, &decls).contains(src) {
+            confirm_remove = Some(src.clone());
+        }
+    }
+    if confirm_remove.is_none() {
+        if let Some(gone) = form.apply(action, |n| folder.join(n).is_file()) {
+            state.pending().remove(&key, &gone);
+        }
+    }
     let page = edit_page(
         state,
         session,
@@ -919,6 +978,7 @@ fn photo_action_page(
             readonly: false,
             lock: None,
             photos: Some(form),
+            confirm_remove,
         },
     );
     render(StatusCode::OK, &page)

@@ -17,6 +17,8 @@ pub const CONTRACT_FILE: &str = "cms.toml";
 pub struct Contract {
     pub types: Vec<ContentType>,
     pub singles: Vec<Single>,
+    /// Shortcodes the editor shows as blocks (photo, gallery).
+    pub shortcodes: Vec<ShortcodeDecl>,
     /// File the contract was read from.
     pub source: PathBuf,
 }
@@ -55,6 +57,48 @@ pub struct Single {
     pub file: String,
     pub body: bool,
     pub fields: Vec<Field>,
+}
+
+/// A shortcode the editor shows as a block, declared by `[[shortcodes]]`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShortcodeDecl {
+    /// Name of the shortcode in Hugo (`{{< galerie >}}`).
+    pub id: String,
+    pub label: String,
+    pub kind: ShortcodeKind,
+    /// Named parameter holding the file (photo) or the list of files
+    /// (gallery, `"a.jpg, b.jpg"`); the first positional parameter is
+    /// always accepted too.
+    pub src: Option<String>,
+    /// Named parameter holding the caption (photo only).
+    pub caption: Option<String>,
+    /// Other parameters shown in the block's sheet.
+    pub params: Vec<ShortcodeParam>,
+}
+
+/// What a declared shortcode shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShortcodeKind {
+    /// One photo of the entry.
+    Photo,
+    /// Several photos of the entry.
+    Gallery,
+}
+
+/// A simple parameter of a declared shortcode.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShortcodeParam {
+    pub id: String,
+    pub label: String,
+    /// Allowed values; empty = free text.
+    pub options: Vec<ChoiceOption>,
+}
+
+impl Contract {
+    /// Finds a declared shortcode by its Hugo name.
+    pub fn shortcode(&self, name: &str) -> Option<&ShortcodeDecl> {
+        self.shortcodes.iter().find(|s| s.id == name)
+    }
 }
 
 /// Entry ordering of a type.
@@ -332,6 +376,8 @@ const TYPE_KEYS: &[&str] = &[
     "fields",
 ];
 const SINGLE_KEYS: &[&str] = &["id", "label", "file", "body", "fields"];
+const SHORTCODE_KEYS: &[&str] = &["id", "label", "kind", "src", "caption", "params"];
+const SHORTCODE_PARAM_KEYS: &[&str] = &["id", "label", "options"];
 const FIELD_KEYS: &[&str] = &[
     "id",
     "label",
@@ -358,10 +404,13 @@ impl Validator<'_> {
                 display_value(other)
             )),
         }
-        if let Some(sc) = table.get("shortcodes") {
-            // Accepted and ignored until step 5.
-            if !matches!(sc, Value::Array(_)) {
-                self.err("« shortcodes » doit être une liste de tables [[shortcodes]]".to_string());
+        let mut shortcodes: Vec<ShortcodeDecl> = Vec::new();
+        for (i, t) in self.tables(table, "shortcodes").into_iter().enumerate() {
+            if let Some(sc) = self.shortcode(t, i + 1) {
+                if shortcodes.iter().any(|o| o.id == sc.id) {
+                    self.err(format!("shortcode « {} » déclaré deux fois", sc.id));
+                }
+                shortcodes.push(sc);
             }
         }
 
@@ -393,6 +442,7 @@ impl Validator<'_> {
         Contract {
             types,
             singles,
+            shortcodes,
             source: source.to_path_buf(),
         }
     }
@@ -474,6 +524,102 @@ impl Validator<'_> {
             return None;
         }
         Some(id)
+    }
+
+    fn shortcode(&mut self, t: &Table, n: usize) -> Option<ShortcodeDecl> {
+        let place = t
+            .get("id")
+            .and_then(Value::as_str)
+            .map(|id| format!("[[shortcodes]] « {id} »"))
+            .unwrap_or_else(|| format!("[[shortcodes]] n° {n}"));
+        let place = place.as_str();
+        self.unknown_keys(t, SHORTCODE_KEYS, &format!("dans {place}"));
+        let id = self.string(t, "id", place, true);
+        if let Some(id) = &id {
+            if !is_shortcode_name(id) {
+                self.err(format!(
+                    "{place} : nom « {id} » invalide (lettres sans accent, chiffres, « _ », « - » et « / » uniquement)"
+                ));
+            }
+        }
+        let label = self.string(t, "label", place, true);
+        let kind = match t.get("kind") {
+            None => {
+                self.err(format!(
+                    "{place} : « kind » est obligatoire (\"photo\" ou \"gallery\")"
+                ));
+                None
+            }
+            Some(Value::String(k)) if k == "photo" => Some(ShortcodeKind::Photo),
+            Some(Value::String(k)) if k == "gallery" => Some(ShortcodeKind::Gallery),
+            Some(other) => {
+                self.err(format!(
+                    "{place} : kind {} inconnu (\"photo\" ou \"gallery\")",
+                    display_value(other)
+                ));
+                None
+            }
+        };
+        let src = self.string(t, "src", place, false);
+        let caption = self.string(t, "caption", place, false);
+        if caption.is_some() && kind == Some(ShortcodeKind::Gallery) {
+            self.err(format!(
+                "{place} : « caption » n'a de sens que pour kind = \"photo\""
+            ));
+        }
+        let mut params: Vec<ShortcodeParam> = Vec::new();
+        for (i, p) in self.tables(t, "params").into_iter().enumerate() {
+            let pplace = format!("{place}, paramètre n° {}", i + 1);
+            self.unknown_keys(p, SHORTCODE_PARAM_KEYS, &format!("dans {pplace}"));
+            let pid = self.string(p, "id", &pplace, true);
+            let plabel = self.string(p, "label", &pplace, true);
+            let options = if p.contains_key("options") {
+                self.options(p, &pplace, Some(FieldKind::Choice))
+            } else {
+                Vec::new()
+            };
+            if let (Some(pid), Some(plabel)) = (pid, plabel) {
+                if !is_param_name(&pid) {
+                    self.err(format!("{pplace} : nom de paramètre « {pid} » invalide"));
+                } else if Some(&pid) == src.as_ref()
+                    || Some(&pid) == caption.as_ref()
+                    || params.iter().any(|o| o.id == pid)
+                {
+                    self.err(format!("{place} : paramètre « {pid} » déclaré deux fois"));
+                } else {
+                    params.push(ShortcodeParam {
+                        id: pid,
+                        label: plabel,
+                        options,
+                    });
+                }
+            }
+        }
+        for name in [&src, &caption].into_iter().flatten() {
+            if !is_param_name(name) {
+                self.err(format!("{place} : nom de paramètre « {name} » invalide"));
+            }
+        }
+        if src.is_some() && src == caption {
+            self.err(format!(
+                "{place} : « src » et « caption » désignent le même paramètre"
+            ));
+        }
+        // Hugo forbids mixing positional and named parameters: a block with
+        // a caption or options must be able to name its file(s).
+        if src.is_none() && (caption.is_some() || !params.is_empty()) {
+            self.err(format!(
+                "{place} : « src » est obligatoire quand le shortcode a d'autres paramètres (Hugo ne mélange pas paramètres nommés et positionnels)"
+            ));
+        }
+        Some(ShortcodeDecl {
+            id: id?,
+            label: label?,
+            kind: kind?,
+            src,
+            caption,
+            params,
+        })
     }
 
     fn content_type(&mut self, t: &Table, n: usize) -> Option<ContentType> {
@@ -914,6 +1060,22 @@ impl fmt::Display for Sort {
             Sort::Weight => "weight",
         })
     }
+}
+
+/// A Hugo shortcode name: `[A-Za-z0-9_-]`, `/` for nested folders.
+fn is_shortcode_name(s: &str) -> bool {
+    !s.is_empty()
+        && !s.starts_with('/')
+        && !s.ends_with('/')
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '/'))
+}
+
+/// A shortcode parameter name.
+fn is_param_name(s: &str) -> bool {
+    !s.is_empty()
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
 }
 
 #[cfg(test)]

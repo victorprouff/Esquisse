@@ -117,10 +117,20 @@ fn check_contract(site: &Path) -> anyhow::Result<()> {
     }
     let c = &loaded.contract;
     println!(
-        "Contrat valide ({}) : {} type(s) de contenu, {} page(s) unique(s).",
+        "Contrat valide ({}) : {} type(s) de contenu, {} page(s) unique(s), {} bloc(s) pour l'éditeur ({}).",
         c.source.display(),
         c.types.len(),
-        c.singles.len()
+        c.singles.len(),
+        c.shortcodes.len(),
+        if c.shortcodes.is_empty() {
+            "aucun shortcode déclaré".to_string()
+        } else {
+            c.shortcodes
+                .iter()
+                .map(|s| s.id.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        }
     );
     Ok(())
 }

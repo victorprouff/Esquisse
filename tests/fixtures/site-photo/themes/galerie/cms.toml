@@ -134,11 +134,25 @@ body = true
   kind = "text"
   required = true
 
-# ---------------------------------------------------------------- Shortcodes (étape 5)
+# ---------------------------------------------------------------- Shortcodes
+# Blocs de l'éditeur de texte. Voir layouts/_shortcodes/galerie.html et photo.html.
 [[shortcodes]]
 id = "galerie"
 label = "Galerie"
+kind = "gallery"          # {{< galerie "a.jpeg, b.jpeg" >}} ; sans argument : toutes les photos
 
 [[shortcodes]]
 id = "photo"
 label = "Photo"
+kind = "photo"
+src = "src"               # {{< photo src="a.jpeg" … >}} ; {{< photo "a.jpeg" >}} accepté aussi
+caption = "legende"
+
+  [[shortcodes.params]]
+  id = "taille"
+  label = "Taille"
+  options = [
+    { value = "normale", label = "Largeur du texte" },
+    { value = "large", label = "Large" },
+    { value = "pleine", label = "Bord à bord" },
+  ]

@@ -240,6 +240,15 @@
     }
   });
 
+  /* Whether a shortcode of the text names this file (rough check: the
+     server checks precisely when the script is not there). */
+  function citedInText(src) {
+    var text = document.getElementById("body");
+    if (!text) return false;
+    var tags = text.value.match(/\{\{[<%][\s\S]*?[>%]\}\}/g) || [];
+    return tags.some(function (t) { return t.indexOf(src) >= 0 && !/^\{\{[<%]\s*\/\*/.test(t); });
+  }
+
   /* ------------------------------------------------------------ Actions */
   list.addEventListener("click", function (e) {
     var b = e.target.closest("[data-photo-action]");
@@ -256,12 +265,17 @@
     } else if (action === "cover") {
       coverInput.value = src;
     } else if (action === "remove") {
+      if (citedInText(src) && !window.confirm("La photo « " + src
+          + " » est aussi placée dans le texte. Si vous la retirez, elle disparaîtra aussi "
+          + "de cet endroit de la page. La retirer quand même ?")) {
+        return;
+      }
       if (coverInput.value === src) coverInput.value = "";
       if (card.classList.contains("is-pending")) {
         // A pending photo also leaves the server's waiting area.
         var body = new URLSearchParams();
         body.append("csrf", csrf);
-        body.append("action", "ph-remove:" + src);
+        body.append("action", "ph-remove-anyway:" + src);
         fetch(editUrl, { method: "POST", body: body, credentials: "same-origin" });
       }
       card.remove();

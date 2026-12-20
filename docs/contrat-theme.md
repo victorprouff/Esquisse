@@ -90,16 +90,39 @@ Champ facultatif laissé vide : la clé est **retirée** du front matter si elle
 - Le texte de l'entrée (après le front matter) si `body = true`.
 - `photos` et `cover` si `photos = true` (étape 3 — ne pas implémenter pendant les étapes 1 et 2 ; ces clés doivent être **préservées** si elles existent).
 
-### Shortcodes (étape 5, pour information)
+### Shortcodes : blocs Photo et Galerie de l'éditeur (étape 5)
+
+Les shortcodes déclarés ici sont affichés par l'éditeur de texte comme des **blocs** (vignettes) au lieu de leur texte, et réécrits par lui. Un shortcode non déclaré reste du texte, affiché tel quel, jamais modifié.
 
 ```toml
 [[shortcodes]]
+id = "photo"                # nom du shortcode dans Hugo : {{< photo … >}}
+label = "Photo"             # nom affiché
+kind = "photo"              # "photo" (une photo de l'entrée) ou "gallery" (plusieurs)
+src = "src"                 # facultatif : paramètre nommé du fichier (photo) ou de la liste (galerie)
+caption = "legende"         # facultatif, photo seulement : paramètre nommé de la légende
+
+  [[shortcodes.params]]     # facultatif : autres paramètres affichés dans la fiche du bloc
+  id = "taille"
+  label = "Taille"
+  options = [               # facultatif : valeurs permises (sinon texte libre)
+    { value = "normale", label = "Largeur du texte" },
+    { value = "large", label = "Large" },
+  ]
+
+[[shortcodes]]
 id = "galerie"
 label = "Galerie"
-# format exact et paramètres : spécifiés à l'étape 5
+kind = "gallery"
 ```
 
-Les tables `[[shortcodes]]` doivent être **acceptées et ignorées** par le parseur des étapes 1 et 2.
+**Fichiers** : le fichier d'une photo, ou la liste d'une galerie, est lu dans le paramètre nommé `src`, sinon dans le **premier paramètre positionnel**. Une galerie lit sa liste ainsi : vide ou absente = toutes les photos publiées (le thème décide lesquelles) ; avec des virgules = liste de fichiers, dans l'ordre (`"a.jpg, b.jpg"`) ; avec `*`, `?` ou `[` = motif, affiché mais non modifiable visuellement ; sinon un seul fichier.
+
+**Réécriture** : modifier un bloc ne réécrit **que** le texte de sa balise, et dans la balise seulement les paramètres qui changent ; leur style d'écriture (`"…"`, `` `…` ``, sans guillemets, balise sur plusieurs lignes, délimiteur `%`) est conservé quand c'est possible. Hugo interdit de mélanger paramètres nommés et positionnels : dès qu'une légende ou un paramètre est ajouté, le fichier passe en paramètre nommé `src` (d'où la règle de validation ci-dessous).
+
+**Ce qui reste du texte** : balises de shortcodes non déclarés, balises appariées (`{{< x >}}…{{< /x >}}`), fermantes, balises qui mélangent déjà paramètres nommés et positionnels, commentaires `{{</* … */>}}`. Comme Hugo, Esquisse lit les shortcodes **partout** dans le texte, blocs de code compris.
+
+**Validation** : `id` (lettres sans accent, chiffres, `_`, `-`, `/`), `label` et `kind` obligatoires ; un `id` déclaré deux fois, une clé inconnue, `caption` sur une galerie, un paramètre en double, `options` vide sont des erreurs ; `src` est **obligatoire** dès qu'il y a `caption` ou des `params`.
 
 ## Front matter : formats
 

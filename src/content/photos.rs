@@ -238,6 +238,10 @@ pub enum PhotoAction {
     Down(String),
     Cover(String),
     Remove(String),
+    /// Remove even though the photo is also placed in the text (confirmed).
+    RemoveAnyway(String),
+    /// Keep a photo whose removal was asked, then declined: no change.
+    Keep(String),
     /// Add a file of the folder that is not in the list.
     Add(String),
 }
@@ -254,6 +258,8 @@ impl PhotoAction {
             "down" => PhotoAction::Down(src),
             "cover" => PhotoAction::Cover(src),
             "remove" => PhotoAction::Remove(src),
+            "remove-anyway" => PhotoAction::RemoveAnyway(src),
+            "keep" => PhotoAction::Keep(src),
             "add" => PhotoAction::Add(src),
             _ => return None,
         })
@@ -369,7 +375,7 @@ impl PhotoForm {
                     self.cover = Some(src.clone());
                 }
             }
-            PhotoAction::Remove(src) => {
+            PhotoAction::Remove(src) | PhotoAction::RemoveAnyway(src) => {
                 if let Some(i) = self.index(src) {
                     let removed = self.items.remove(i);
                     if self.cover.as_deref() == Some(src.as_str()) {
@@ -380,6 +386,7 @@ impl PhotoForm {
                     }
                 }
             }
+            PhotoAction::Keep(_) => {}
             PhotoAction::Add(src) => {
                 if self.index(src).is_none() && in_folder(src) {
                     self.items.push(FormPhoto {

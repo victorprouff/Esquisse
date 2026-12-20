@@ -5,6 +5,7 @@ pub mod form;
 pub mod index;
 pub mod migrate;
 pub mod photos;
+pub mod shortcodes;
 pub mod text;
 pub mod write;
 pub mod yaml;

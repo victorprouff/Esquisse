@@ -44,6 +44,17 @@ fn fixture_contract_is_valid() {
     assert_eq!(layout.options[1].value, "gallery");
     assert_eq!(layout.empty_choice_label(), Some("Texte (par défaut)"));
     assert_eq!(c.single("accueil").unwrap().file, "content/_index.md");
+
+    // Shortcodes shown as blocks by the editor.
+    let photo = c.shortcode("photo").unwrap();
+    assert_eq!(photo.kind, contract::ShortcodeKind::Photo);
+    assert_eq!(photo.src.as_deref(), Some("src"));
+    assert_eq!(photo.caption.as_deref(), Some("legende"));
+    assert_eq!(photo.params[0].id, "taille");
+    assert_eq!(photo.params[0].options.len(), 3);
+    let galerie = c.shortcode("galerie").unwrap();
+    assert_eq!(galerie.kind, contract::ShortcodeKind::Gallery);
+    assert!(galerie.src.is_none() && galerie.params.is_empty());
 }
 
 #[test]
@@ -165,11 +176,25 @@ fn symlink_leading_outside_is_refused() {
     assert!(err.to_string().contains("mène hors du site"), "{err}");
 }
 
+/// Until step 5, `[[shortcodes]]` were accepted and ignored; they are now
+/// validated (see `tests/contracts/shortcodes.toml`). A minimal declaration
+/// is enough, and a contract without any stays valid.
 #[test]
-fn shortcodes_are_accepted_and_ignored() {
+fn shortcodes_minimal_declaration() {
     let (_tmp, site) = site_copy();
-    let text = "version = 1\n[[singles]]\nid = \"a\"\nlabel = \"A\"\nfile = \"content/_index.md\"\n[[shortcodes]]\nid = \"galerie\"\nlabel = \"Galerie\"\nformat = \"n'importe quoi\"\n";
-    contract::parse(text, &site, Path::new("cms.toml")).unwrap();
+    let head =
+        "version = 1\n[[singles]]\nid = \"a\"\nlabel = \"A\"\nfile = \"content/_index.md\"\n";
+    let c = contract::parse(head, &site, Path::new("cms.toml"))
+        .unwrap()
+        .contract;
+    assert!(c.shortcodes.is_empty());
+    let text = format!(
+        "{head}[[shortcodes]]\nid = \"galerie\"\nlabel = \"Galerie\"\nkind = \"gallery\"\n"
+    );
+    let c = contract::parse(&text, &site, Path::new("cms.toml"))
+        .unwrap()
+        .contract;
+    assert_eq!(c.shortcodes.len(), 1);
 }
 
 #[test]

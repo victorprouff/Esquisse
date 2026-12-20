@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-12-20 (étape 4.3)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-12-20 (étape 5.1)
 
 ## État des étapes
 
@@ -29,8 +29,8 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 3.7 HEIC | reporté (décision de Victor, 15 novembre 2026) | |
 | 4.1 Compilation d'aperçu | fait | de15406 |
 | 4.2 Routes d'aperçu | fait | 5b2b80f |
-| 4.3 Panneau d'aperçu | fait | (ce commit) |
-| 5.1 Shortcodes : contrat et lecture sans perte | à faire | |
+| 4.3 Panneau d'aperçu | fait | ec775d4 |
+| 5.1 Shortcodes : contrat et lecture sans perte | fait | (ce commit) |
 | 5.2 Paquet de l'éditeur | à faire | |
 | 5.3 Mode Édition : le texte | à faire | |
 | 5.4 Mode Édition : blocs Photo et Galerie | à faire | |
@@ -191,6 +191,14 @@ _(quoi, pourquoi, alternative écartée)_
 - **Panneau d'aperçu** (4.3) : `static/preview.js`, facultatif. Écran ≥ 1000 px : formulaire à gauche, page à droite (moitié de l'écran chacun), mise à jour 1,5 s après la dernière frappe et aussitôt après un changement de photos (événement `esquisse:photos` émis par `photos.js`) ; une seule demande à la fois, la suivante part à la fin de la précédente ; une erreur Hugo s'affiche au-dessus de la dernière version réussie ; position de défilement gardée (message de la page d'aperçu, puis `?esq-y=`). Le choix « ouvert / fermé » est mémorisé (`localStorage`). Téléphone : plein écran, « Retour à l'édition » en bas, pas de mise à jour automatique ; Échap referme.
 - **`integrity` retiré des pages d'aperçu** (4.3, trouvé à l'essai dans Firefox) : le thème protège sa feuille de style et son script par `integrity="sha256-…"` ; depuis une page isolée (origine opaque), le navigateur ne peut pas vérifier cette empreinte et **refuse** les fichiers (page sans mise en forme). Seule modification du HTML de Hugo à l'aperçu (en plus du petit script) ; le site publié garde ses attributs. Ajout de `Access-Control-Allow-Origin: *` sur les fichiers d'aperçu pour les polices (toujours chargées en mode CORS) ; la lecture exige toujours l'adresse secrète.
 - **Vérification à l'essai** (4.3) : site de test local (port 8091). Dans le navigateur intégré à l'application : panneau ouvert, une seule recompilation après la saisie d'un titre, titre visible dans la page compilée, dépôt du site inchangé ; disposition téléphone (plein écran, retour en bas) correcte. Ce navigateur **refuse d'afficher les cadres** (`ERR_BLOCKED_BY_CLIENT`) : le rendu de la page dans le panneau a donc été vérifié avec Firefox en mode sans écran sur l'adresse d'aperçu (thème, polices et photos présents, titre non enregistré affiché). **À vérifier par Victor** dans un navigateur ordinaire : la page dans le panneau, à droite.
+
+- **Shortcodes lus aussi dans les blocs de code** (5.1, écart au plan) : le plan disait « hors blocs de code », mais Hugo exécute les shortcodes **partout**, blocs de code compris ; seul le commentaire `{{</* … */>}}` les rend littéraux (vérifié avec Hugo 0.172). Esquisse suit Hugo : un bloc de code qui contient `{{< photo … >}}` affichera donc une photo dans l'éditeur, comme sur le site.
+- **Déclaration des shortcodes dans `cms.toml`** (5.1) : `[[shortcodes]]` avec `id`, `label`, `kind = "photo" | "gallery"`, `src`, `caption` (photo seulement), `[[shortcodes.params]]` (avec `options` facultatives). `src` est obligatoire dès qu'il y a une légende ou des paramètres, car Hugo refuse de mélanger paramètres nommés et positionnels : ajouter une légende à `{{< photo "a.jpg" >}}` donne `{{< photo src="a.jpg" legende="…" >}}`. Les tables `[[shortcodes]]` ne sont plus « acceptées et ignorées » : elles sont validées (`docs/contrat-theme.md` mis à jour, cas d'erreur dans `tests/contracts/shortcodes.toml`). Le contrat du thème de test déclare `galerie` et `photo`.
+- **Réécriture au plus juste** (5.1) : modifier un bloc ne touche que les paramètres qui changent, dans le texte de sa balise ; le style d'écriture est gardé (`"…"`, `` `…` ``, sans guillemets, plusieurs lignes, `%`). Balises appariées, fermantes, non déclarées, déjà mélangées, commentaires : du texte, jamais réécrit. Galerie : vide = toutes les photos, virgules = liste, `*`/`?`/`[` = motif (gardé tel quel).
+- **Vecteurs de test partagés** (5.1) : `tests/shortcodes/vecteurs.json`, lu par `tests/shortcodes.rs` et, à l'étape 5.2, par les tests JavaScript. Les balises y sont désignées par leur **texte source**, pas par des positions (octets en Rust, unités UTF-16 en JavaScript). Ajout de **`serde_json` en dépendance de test seulement**, pour lire ces vecteurs (crate très répandue, déjà présente dans l'arbre des dépendances via axum).
+- **Photos citées introuvables** (5.1) : après un enregistrement, si le texte cite une photo absente du dossier de l'entrée (ou si l'entrée n'est pas un dossier `index.md`/`_index.md`), la liste affiche un avertissement (`?missing=…`) ; l'enregistrement a bien lieu (on ne bloque pas un texte en cours d'écriture).
+- **Retirer une photo placée dans le texte** (5.1) : sans JavaScript, la page redemande (« Retirer quand même » / « Garder la photo », actions `ph-remove-anyway:` et `ph-keep:`) ; avec `photos.js`, une boîte de confirmation du navigateur. C'est le texte **tel que saisi** (non enregistré) qui compte.
+- **`esquisse check`** affiche aussi les shortcodes déclarés (« 2 bloc(s) pour l'éditeur (galerie, photo) »).
 
 ## Points à valider par Victor
 

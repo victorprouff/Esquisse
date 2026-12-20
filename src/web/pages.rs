@@ -78,6 +78,8 @@ fn locked_by(state: &AppState, session: &Session, key: &str) -> Option<String> {
 struct IndexPage {
     ctx: PageCtx,
     flash: Option<&'static str>,
+    /// Photos cited by the saved text but not found (`?missing=…`).
+    missing: Option<String>,
     sections: Vec<TypeSection>,
     singles: Vec<SingleRow>,
     site_url: String,
@@ -178,6 +180,10 @@ pub async fn index(
         &IndexPage {
             ctx: PageCtx::new(&state, Some(&session)),
             flash: query.get("ok").and_then(|c| flash_message(c)),
+            missing: query
+                .get("missing")
+                .filter(|m| !m.trim().is_empty())
+                .map(|m| m.chars().take(300).collect()),
             sections,
             singles,
             site_url: state.config().site_public_url.clone(),

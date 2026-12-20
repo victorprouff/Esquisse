@@ -25,6 +25,13 @@
   {# Default button: Enter in a text field saves, never triggers a photo action. #}
   <button type="submit" name="action" value="save" class="default-submit" tabindex="-1" aria-hidden="true">Valider</button>
   {% endif %}
+  {% if let Some(src) = confirm_remove %}
+  <div class="notice notice-warn confirm-remove" role="alert" id="confirmer-retrait">
+    <p>La photo « {{ src }} » est aussi placée dans le texte. Si vous la retirez, elle disparaîtra aussi de cet endroit de la page.</p>
+    <button type="submit" name="action" value="ph-remove-anyway:{{ src }}" class="button button-danger">Retirer quand même</button>
+    <button type="submit" name="action" value="ph-keep:{{ src }}" class="button">Garder la photo</button>
+  </div>
+  {% endif %}
   {% include "photos.html" %}
   {% include "fields.html" %}
   {% if !readonly %}
