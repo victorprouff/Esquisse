@@ -195,6 +195,16 @@ fn shortcodes_minimal_declaration() {
         .unwrap()
         .contract;
     assert_eq!(c.shortcodes.len(), 1);
+
+    // The form of steps 1 to 4 (no `kind`): still valid, the shortcode
+    // stays text, with a warning saying how to make it a block.
+    let old = format!(
+        "{head}[[shortcodes]]\nid = \"galerie\"\nlabel = \"Galerie\"\nformat = \"libre\"\n"
+    );
+    let loaded = contract::parse(&old, &site, Path::new("cms.toml")).unwrap();
+    assert!(loaded.contract.shortcodes.is_empty());
+    assert_eq!(loaded.warnings.len(), 1, "{:?}", loaded.warnings);
+    assert!(loaded.warnings[0].contains("sans « kind », ce shortcode reste affiché en texte"));
 }
 
 #[test]

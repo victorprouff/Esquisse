@@ -533,6 +533,14 @@ impl Validator<'_> {
             .map(|id| format!("[[shortcodes]] « {id} »"))
             .unwrap_or_else(|| format!("[[shortcodes]] n° {n}"));
         let place = place.as_str();
+        // Before step 5, `[[shortcodes]]` tables had no `kind` and were
+        // ignored: such a table keeps working, its shortcode stays text.
+        if !t.contains_key("kind") {
+            self.warnings.push(format!(
+                "{place} : sans « kind », ce shortcode reste affiché en texte dans l'éditeur (ajoutez kind = \"photo\" ou kind = \"gallery\" pour en faire un bloc)"
+            ));
+            return None;
+        }
         self.unknown_keys(t, SHORTCODE_KEYS, &format!("dans {place}"));
         let id = self.string(t, "id", place, true);
         if let Some(id) = &id {
@@ -544,12 +552,7 @@ impl Validator<'_> {
         }
         let label = self.string(t, "label", place, true);
         let kind = match t.get("kind") {
-            None => {
-                self.err(format!(
-                    "{place} : « kind » est obligatoire (\"photo\" ou \"gallery\")"
-                ));
-                None
-            }
+            None => None,
             Some(Value::String(k)) if k == "photo" => Some(ShortcodeKind::Photo),
             Some(Value::String(k)) if k == "gallery" => Some(ShortcodeKind::Gallery),
             Some(other) => {

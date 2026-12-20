@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-12-20 (étape 5.1)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-12-20 (étape 5.2)
 
 ## État des étapes
 
@@ -30,8 +30,8 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 4.1 Compilation d'aperçu | fait | de15406 |
 | 4.2 Routes d'aperçu | fait | 5b2b80f |
 | 4.3 Panneau d'aperçu | fait | ec775d4 |
-| 5.1 Shortcodes : contrat et lecture sans perte | fait | (ce commit) |
-| 5.2 Paquet de l'éditeur | à faire | |
+| 5.1 Shortcodes : contrat et lecture sans perte | fait | 6569d72 |
+| 5.2 Paquet de l'éditeur | fait | (ce commit) |
 | 5.3 Mode Édition : le texte | à faire | |
 | 5.4 Mode Édition : blocs Photo et Galerie | à faire | |
 | 5.5 Mode Source et bascule | à faire | |
@@ -200,7 +200,19 @@ _(quoi, pourquoi, alternative écartée)_
 - **Retirer une photo placée dans le texte** (5.1) : sans JavaScript, la page redemande (« Retirer quand même » / « Garder la photo », actions `ph-remove-anyway:` et `ph-keep:`) ; avec `photos.js`, une boîte de confirmation du navigateur. C'est le texte **tel que saisi** (non enregistré) qui compte.
 - **`esquisse check`** affiche aussi les shortcodes déclarés (« 2 bloc(s) pour l'éditeur (galerie, photo) »).
 
+- **Ancienne forme des `[[shortcodes]]` acceptée** (5.2, correction de 5.1, trouvée à l'essai) : en 5.1, une table `[[shortcodes]]` sans `kind` (la forme des étapes 1 à 4, que le parseur devait « accepter et ignorer ») rendait **tout le contrat invalide**, donc Esquisse inutilisable sur un site au thème non encore mis à jour. Désormais : avertissement (« sans « kind », ce shortcode reste affiché en texte… ») et le shortcode reste du texte. Dès que `kind` est présent, la validation reste stricte.
+- **Paquet de l'éditeur** (5.2) : `editor/` (sources en modules, `package.json` et `package-lock.json` aux versions figées, `node_modules/` ignoré), construit par `esbuild` (format IIFE, cible ES2020/Safari 15, minifié, bandeau de licence MIT) en `static/editor.js`, versionné et embarqué. Construction **reproductible** (vérifié : `npm ci` puis `npm run build` redonnent les mêmes empreintes). Le script d'installation d'esbuild est bloqué par npm 11 ; inutile, le binaire de la plateforme est fourni par un paquet optionnel.
+- **Langue Markdown sans `markdown()`** (5.2) : `markdown()` de `@codemirror/lang-markdown` charge aussi les analyseurs HTML, CSS et JavaScript (pour le code inclus dans le texte) : ~70 Ko compressés de plus. Esquisse assemble la langue elle-même (`markdownLanguage`, qui contient déjà les extensions GitHub : cases à cocher, barré, tableaux, et les touches de liste `markdownKeymap`). Les blocs de code ne sont pas colorés selon leur langage : sans intérêt pour un carnet photo.
+- **Fichier à jour** (5.2) : `static/editor.js.sources` contient l'empreinte des sources (`package.json`, `package-lock.json`, `build.mjs`, `src/`) et celle de `editor.js`. `tests/editor_bundle.rs` recalcule les deux : « static/editor.js n'est plus à jour : lancez `npm run build` dans editor/ » ou « … a été modifié à la main ». Vérifié en vrai : le test a échoué après une retouche de `build.mjs`, puis est repassé après reconstruction. Le même test interdit `eval(`, `new Function(` et toute adresse de CDN dans le paquet.
+- **Compression au service** (5.2) : pas de copie compressée versionnée (elle changerait à chaque reconstruction) ; Esquisse compresse en gzip les fichiers texte embarqués **une fois**, à la première demande, et les sert compressés si le navigateur l'accepte (`Vary: Accept-Encoding`). Ajout de **`flate2`** en dépendance directe (prévue au plan ; Rust pur, déjà présente dans l'arbre via `png`).
+- **Cache long** (5.2) : un fichier embarqué demandé avec la version courante (`?v=…`, déjà mise par les gabarits) est servi avec `max-age` d'un an et `immutable` ; sans version ou avec une ancienne, un jour comme avant. Vaut pour tous les fichiers embarqués.
+- **Styles de CodeMirror et politique de sécurité** (5.2, trouvé à l'essai) : CodeMirror ajoute **un élément `<style>`** dans la page (sa bibliothèque `style-mod` n'utilise les feuilles construites qu'à l'intérieur d'un « shadow DOM ») ; la politique `style-src 'self'` le bloquait (éditeur sans mise en forme). Plutôt que `'unsafe-inline'` : un **nonce** tiré au hasard pour chaque réponse (`style-src 'self' 'nonce-…'`), écrit dans la page (`<meta name="csp-nonce">`) et donné à CodeMirror (`EditorView.cspNonce`). `script-src` reste `'self'` seul. Vérifié dans le navigateur : styles appliqués, aucune violation signalée. Alternative écartée : monter l'éditeur dans un shadow DOM (problèmes de sélection connus sous Safari).
+- **Ce que contient 5.2** : l'analyse des shortcodes en JavaScript (`editor/src/shortcodes.js`, même logique que `src/content/shortcodes.rs`, mêmes vecteurs : 42 tests `npm test` dont les vecteurs, l'aller-retour de chaque texte du site de test et les fins de ligne), le document sans perte (`editor/src/document.js` : fins de ligne détectées, `\r\n` conservé, fins mélangées → zone de texte simple) et une fonction `mount` (éditeur Markdown brut : historique, recherche, touches de liste). **La page ne charge pas encore le script** : c'est l'étape 5.3. Essai à la main : chargé dans la page « Carnet du Vexin », l'éditeur s'affiche, rend le texte à l'identique et la zone de texte cachée suit la saisie et l'annulation.
+- Correction de l'analyse des shortcodes (Rust et JS) : `{{{< photo … >}}` (accolade de plus devant) est maintenant lu ; deux vecteurs ajoutés (celui-ci et des emoji, pour les positions UTF-16).
+
 ## Points à valider par Victor
+
+**Étape 5.2 — taille de l'éditeur, au-dessus de l'objectif** : le plan visait ≤ 90 Ko compressés ; `static/editor.js` fait **113 Ko en gzip** (344 Ko non compressé). Le socle de CodeMirror (`view` + `state`) pèse déjà 65 Ko à lui seul ; s'y ajoutent l'analyseur Markdown, les commandes et la recherche. Les étapes 5.3 et 5.4 ajouteront encore un peu (~10 Ko). Le fichier n'est téléchargé qu'une fois par appareil (cache d'un an). Pistes si c'est trop : retirer la recherche (Ctrl+F, ~5 Ko), ou servir aussi une version brotli (98 Ko aujourd'hui, une dépendance de plus). **Proposition : accepter ~120 Ko.**
 
 Réponses de Victor (13 novembre 2026) :
 

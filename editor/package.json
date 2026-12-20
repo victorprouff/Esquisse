@@ -1,0 +1,25 @@
+{
+  "name": "esquisse-editor",
+  "private": true,
+  "description": "Éditeur de texte d'Esquisse (CodeMirror 6), construit en static/editor.js",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/lang-markdown": "6.5.3",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/search": "6.7.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

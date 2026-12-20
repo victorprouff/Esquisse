@@ -66,6 +66,20 @@
       ]
     },
     {
+      "name": "accolade de trop avant la balise",
+      "text": "{{{< photo \"a.jpg\" >}}",
+      "tags": [
+        { "source": "{{< photo \"a.jpg\" >}}", "name": "photo", "params": [[null, "a.jpg", "double"]] }
+      ]
+    },
+    {
+      "name": "caractères hors du plan de base (emoji) avant et dans la balise",
+      "text": "🌄 {{< photo src=\"🌄.jpg\" legende=`Aube 🌅` >}} 🌄",
+      "tags": [
+        { "source": "{{< photo src=\"🌄.jpg\" legende=`Aube 🌅` >}}", "name": "photo", "params": [["src", "🌄.jpg", "double"], ["legende", "Aube 🌅", "raw"]] }
+      ]
+    },
+    {
       "name": "accolades ordinaires",
       "text": "Des {{ accolades }} et {{ .Params.x }} sans shortcode.",
       "tags": []

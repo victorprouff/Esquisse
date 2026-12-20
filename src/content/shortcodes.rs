@@ -102,7 +102,7 @@ pub fn parse(text: &str) -> Vec<Tag> {
             Some('<') => Delim::Angle,
             Some('%') => Delim::Percent,
             _ => {
-                pos = start + 2;
+                pos = start + 1;
                 continue;
             }
         };

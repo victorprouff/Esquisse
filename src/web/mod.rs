@@ -271,6 +271,9 @@ pub struct PageCtx {
     pub user_name: Option<String>,
     pub csrf: String,
     pub version: &'static str,
+    /// This response's style nonce (see [`security_headers`]): the editor
+    /// gives it to the `<style>` element CodeMirror adds.
+    pub csp_nonce: String,
 }
 
 impl PageCtx {
@@ -282,6 +285,7 @@ impl PageCtx {
             user_name: session.map(|s| s.user.name.clone()),
             csrf: session.map(|s| s.csrf.clone()).unwrap_or_default(),
             version: assets::version(),
+            csp_nonce: CSP_NONCE.try_with(Clone::clone).unwrap_or_default(),
         }
     }
 }
@@ -435,20 +439,35 @@ async fn not_found(State(state): State<AppState>) -> Response {
     )
 }
 
+tokio::task_local! {
+    /// Nonce of the response being built, for [`PageCtx`].
+    static CSP_NONCE: String;
+}
+
 /// Adds security headers to every response.
+///
+/// Styles: the policy allows the site's own files and, through a nonce
+/// drawn for each response, the one `<style>` element the text editor's
+/// library (CodeMirror) needs. No inline script, no `'unsafe-inline'`.
 async fn security_headers(req: Request, next: Next) -> Response {
     let is_static = req.uri().path().contains("/static/");
-    let mut resp = next.run(req).await;
+    let nonce = crate::auth::session::new_nonce().unwrap_or_default();
+    let mut resp = CSP_NONCE.scope(nonce.clone(), next.run(req)).await;
     let h = resp.headers_mut();
     // Preview pages set their own policy (sandbox, framed by Esquisse).
     if !h.contains_key(header::CONTENT_SECURITY_POLICY) {
-        h.insert(
-            header::CONTENT_SECURITY_POLICY,
-            HeaderValue::from_static(
-                "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; \
-                 object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
-            ),
+        let style = if nonce.is_empty() {
+            "'self'".to_string()
+        } else {
+            format!("'self' 'nonce-{nonce}'")
+        };
+        let policy = format!(
+            "default-src 'self'; img-src 'self' data:; style-src {style}; script-src 'self'; \
+             object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
         );
+        if let Ok(v) = HeaderValue::from_str(&policy) {
+            h.insert(header::CONTENT_SECURITY_POLICY, v);
+        }
     }
     h.insert(
         header::X_CONTENT_TYPE_OPTIONS,

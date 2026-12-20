@@ -477,6 +477,7 @@ dependencies = [
  "chrono",
  "clap",
  "fast_image_resize",
+ "flate2",
  "getrandom",
  "hmac",
  "http-body-util",

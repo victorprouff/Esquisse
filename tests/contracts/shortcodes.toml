@@ -1,8 +1,7 @@
 # attendu : [[shortcodes]] « video » : kind « video » inconnu ("photo" ou "gallery")
 # attendu : [[shortcodes]] « galerie » : « caption » n'a de sens que pour kind = "photo"
 # attendu : [[shortcodes]] « photo » : « src » est obligatoire quand le shortcode a d'autres paramètres
-# attendu : clé inconnue « lable » dans [[shortcodes]] « sans-kind » (vouliez-vous dire « label » ?)
-# attendu : [[shortcodes]] « sans-kind » : « kind » est obligatoire ("photo" ou "gallery")
+# attendu : clé inconnue « lable » dans [[shortcodes]] « faute » (vouliez-vous dire « label » ?)
 # attendu : [[shortcodes]] « mauvais nom! » : nom « mauvais nom! » invalide
 # attendu : [[shortcodes]] « doublon » : paramètre « taille » déclaré deux fois
 # attendu : shortcode « doublon » déclaré deux fois
@@ -32,8 +31,9 @@ kind = "photo"
 caption = "legende"
 
 [[shortcodes]]
-id = "sans-kind"
-lable = "Sans kind"
+id = "faute"
+lable = "Faute de frappe"
+kind = "photo"
 
 [[shortcodes]]
 id = "mauvais nom!"

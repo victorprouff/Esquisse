@@ -122,7 +122,7 @@ kind = "gallery"
 
 **Ce qui reste du texte** : balises de shortcodes non déclarés, balises appariées (`{{< x >}}…{{< /x >}}`), fermantes, balises qui mélangent déjà paramètres nommés et positionnels, commentaires `{{</* … */>}}`. Comme Hugo, Esquisse lit les shortcodes **partout** dans le texte, blocs de code compris.
 
-**Validation** : `id` (lettres sans accent, chiffres, `_`, `-`, `/`), `label` et `kind` obligatoires ; un `id` déclaré deux fois, une clé inconnue, `caption` sur une galerie, un paramètre en double, `options` vide sont des erreurs ; `src` est **obligatoire** dès qu'il y a `caption` ou des `params`.
+**Validation** : une table sans `kind` (forme des étapes 1 à 4, alors ignorée) reste acceptée avec un avertissement, et son shortcode reste du texte. Dès que `kind` est présent : `id` (lettres sans accent, chiffres, `_`, `-`, `/`) et `label` obligatoires ; un `id` déclaré deux fois, une clé inconnue, `caption` sur une galerie, un paramètre en double, `options` vide sont des erreurs ; `src` est **obligatoire** dès qu'il y a `caption` ou des `params`.
 
 ## Front matter : formats
 
