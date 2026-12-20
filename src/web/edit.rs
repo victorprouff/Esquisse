@@ -42,6 +42,9 @@ pub struct EditPage {
     /// A photo the user asked to remove, which the text also shows: the
     /// removal waits for a confirmation.
     pub confirm_remove: Option<String>,
+    /// The theme's photo and gallery shortcodes, as JSON, for the text
+    /// editor's blocks (`data-shortcodes` on the form).
+    pub shortcodes_json: String,
 }
 
 /// A photo in the photo manager.
@@ -166,6 +169,9 @@ pub fn edit_page(
         action: state.url(&target.path()),
         preview_action: state.url(&target.preview_path()),
         confirm_remove: page.confirm_remove,
+        shortcodes_json: crate::contract::load(state.repo().dir())
+            .map(|l| shortcodes_json(&l.contract.shortcodes))
+            .unwrap_or_else(|_| "[]".to_string()),
         base_hash: page.base_hash,
         draft: loaded.doc.summary().draft,
         delete_href: match target {
@@ -182,6 +188,48 @@ pub fn edit_page(
         lock: page.lock,
         photos: photo_section(state, session, target, loaded, page.photos),
     }
+}
+
+/// Shortcode declarations as the editor reads them:
+/// `[{"id","label","kind","src","caption","params":[{"id","label","options":[{"value","label"}]}]}]`.
+pub fn shortcodes_json(decls: &[crate::contract::ShortcodeDecl]) -> String {
+    use super::photos::json_str;
+    let opt = |v: &Option<String>| v.as_deref().map(json_str).unwrap_or_else(|| "null".into());
+    let items: Vec<String> = decls
+        .iter()
+        .map(|d| {
+            let params: Vec<String> = d
+                .params
+                .iter()
+                .map(|p| {
+                    let options: Vec<String> = p
+                        .options
+                        .iter()
+                        .map(|o| format!("{{\"value\":{},\"label\":{}}}", json_str(&o.value), json_str(&o.label)))
+                        .collect();
+                    format!(
+                        "{{\"id\":{},\"label\":{},\"options\":[{}]}}",
+                        json_str(&p.id),
+                        json_str(&p.label),
+                        options.join(",")
+                    )
+                })
+                .collect();
+            let kind = match d.kind {
+                crate::contract::ShortcodeKind::Photo => "photo",
+                crate::contract::ShortcodeKind::Gallery => "gallery",
+            };
+            format!(
+                "{{\"id\":{},\"label\":{},\"kind\":\"{kind}\",\"src\":{},\"caption\":{},\"params\":[{}]}}",
+                json_str(&d.id),
+                json_str(&d.label),
+                opt(&d.src),
+                opt(&d.caption),
+                params.join(",")
+            )
+        })
+        .collect();
+    format!("[{}]", items.join(","))
 }
 
 /// Builds the photo manager, for entries of a type with photos.

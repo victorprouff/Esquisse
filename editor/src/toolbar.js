@@ -17,12 +17,13 @@ export const ACTIONS = [
   { id: "redo", label: "↷", title: "Rétablir (Ctrl+Maj+Z)", command: redo },
 ];
 
-export function createToolbar(view) {
+/** `extra`: more actions (the blocks' « Photo », « Galerie »), at the end. */
+export function createToolbar(view, extra = []) {
   const bar = document.createElement("div");
   bar.className = "editor-toolbar";
   bar.setAttribute("role", "toolbar");
   bar.setAttribute("aria-label", "Mise en forme du texte");
-  for (const action of ACTIONS) {
+  for (const action of [...ACTIONS, ...extra]) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = `editor-tool editor-tool-${action.id}`;
@@ -33,7 +34,8 @@ export function createToolbar(view) {
     b.addEventListener("mousedown", (e) => e.preventDefault());
     b.addEventListener("click", () => {
       action.command(view);
-      view.focus();
+      // A block's sheet (a dialog) takes the focus.
+      if (!action.opensDialog) view.focus();
     });
     bar.append(b);
   }

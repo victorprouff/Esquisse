@@ -19,7 +19,7 @@
   {% endif %}
 </div>
 {% endif %}
-<form method="post" action="{{ action }}" class="form" id="edit-form">
+<form method="post" action="{{ action }}" class="form" id="edit-form" data-shortcodes="{{ shortcodes_json }}">
   <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
   <input type="hidden" name="base" value="{{ base_hash }}">
   {% if !readonly %}

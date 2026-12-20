@@ -155,6 +155,7 @@
       if (e.lengthComputable) job.bar.value = e.loaded / e.total;
     };
     function fail(message) {
+      if (job.done) { job.done(null); job.done = null; }
       job.bar.remove();
       job.status.textContent = message;
       job.status.className = "upload-error";
@@ -182,6 +183,7 @@
         proposeDate(data.taken);
         job.row.remove();
         refresh();
+        if (job.done) job.done(data.name);
       } else {
         fail(data && data.error ? data.error : "Envoi impossible (erreur " + xhr.status + ").");
       }
@@ -198,7 +200,10 @@
     xhr.send(body);
   }
 
+  /* Returns a promise of the names given to the photos (null for a photo
+     that did not arrive; « Réessayer » stays offered under the list). */
   function enqueue(files) {
+    var done = [];
     Array.prototype.forEach.call(files, function (file) {
       var row = document.createElement("li");
       var name = document.createElement("span");
@@ -211,10 +216,17 @@
       row.appendChild(bar);
       row.appendChild(status);
       progress.appendChild(row);
-      queue.push({ file: file, row: row, bar: bar, status: status });
+      var job = { file: file, row: row, bar: bar, status: status };
+      done.push(new Promise(function (resolve) { job.done = resolve; }));
+      queue.push(job);
     });
     pump();
+    return Promise.all(done);
   }
+
+  /* For the text editor (editor.js): photos sent from its « Photo » and
+     « Galerie » blocks take the same path, and join this list. */
+  window.EsquissePhotos = { upload: enqueue };
 
   if (input) {
     input.addEventListener("change", function () {

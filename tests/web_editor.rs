@@ -6,7 +6,7 @@
 mod common;
 
 use axum::http::StatusCode;
-use common::{TestApp, VICTOR_PASSWORD, git, scrape_form};
+use common::{FilePart, TestApp, VICTOR_PASSWORD, git, html_unescape, scrape_form, set_field};
 
 /// Every editable page of the list: entries and single pages.
 async fn editable_pages(app: &mut TestApp) -> Vec<String> {
@@ -76,4 +76,85 @@ async fn the_page_loads_the_editor_and_keeps_the_text_area() {
     assert_eq!(locked.status, StatusCode::OK);
     assert!(locked.body.contains(" readonly"), "page en lecture seule");
     assert!(!locked.body.contains("static/editor.js"));
+}
+
+/// Step 5.4: the page gives the editor the theme's photo and gallery
+/// blocks, as JSON in `data-shortcodes` on the form.
+#[tokio::test]
+async fn the_page_gives_the_editor_its_blocks() {
+    let mut app = TestApp::new().await;
+    app.login().await;
+    let page = app.get("/edition/edit/page/carnet-vexin").await;
+    let raw = page
+        .body
+        .split("data-shortcodes=\"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .expect("data-shortcodes sur le formulaire");
+    let decls: serde_json::Value = serde_json::from_str(&html_unescape(raw)).expect("JSON");
+    let decls = decls.as_array().unwrap();
+    let ids: Vec<&str> = decls.iter().map(|d| d["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["galerie", "photo"]);
+    let photo = &decls[1];
+    assert_eq!(photo["kind"], "photo");
+    assert_eq!(photo["src"], "src");
+    assert_eq!(photo["caption"], "legende");
+    assert_eq!(photo["params"][0]["id"], "taille");
+    assert_eq!(photo["params"][0]["options"][2]["value"], "pleine");
+    assert_eq!(photo["params"][0]["options"][2]["label"], "Bord à bord");
+    assert_eq!(decls[0]["kind"], "gallery");
+    assert!(decls[0]["src"].is_null());
+}
+
+/// Step 5.4: a photo sent from a block's sheet (same route as the photo
+/// manager), then the block the editor writes: the commit has the text,
+/// the photo file, and the photo in the entry's `photos` list.
+#[tokio::test]
+async fn a_block_inserted_with_a_new_photo_is_published_with_it() {
+    let mut app = TestApp::new().await;
+    app.login().await;
+    let path = "/edition/edit/page/carnet-vexin";
+    let page = app.get(path).await;
+    let csrf = page.csrf();
+    let sent = app
+        .post_multipart(
+            "/edition/photos/page/carnet-vexin",
+            &[],
+            vec![FilePart {
+                field: "photo",
+                filename: "aube.jpg",
+                bytes: common::jpeg(400, 300, None),
+            }],
+            &[("x-csrf-token", &csrf), ("accept", "application/json")],
+        )
+        .await;
+    assert_eq!(sent.status, StatusCode::OK, "{}", sent.body);
+    assert!(sent.body.contains("\"name\":\"aube.jpg\""), "{}", sent.body);
+
+    // The page now lists the pending photo (the editor's catalog).
+    let page = app.get(path).await;
+    assert!(page.body.contains("data-src=\"aube.jpg\""));
+    let mut fields = scrape_form(&page.body);
+    let body = fields.iter().find(|(k, _)| k == "body").unwrap().1.clone();
+    // What insertBlock writes after the last paragraph (editor/test/blocks.test.js).
+    let block = "{{< photo src=\"aube.jpg\" legende=\"Au matin\" taille=\"pleine\" >}}";
+    let new_body = format!("{}\n\n{block}\n", body.trim_end_matches('\n'));
+    set_field(&mut fields, "body", &new_body);
+    let before = app.site.remote_log().len();
+    let resp = app.post_fields(path, &fields, "publish").await;
+    assert_eq!(resp.status, StatusCode::SEE_OTHER, "{}", resp.body);
+    assert!(!resp.location().contains("missing"), "{}", resp.location());
+    assert_eq!(app.site.remote_log().len(), before + 1, "un commit");
+
+    let dir = app.repo_dir().join("content/carnet-vexin");
+    let index = std::fs::read_to_string(dir.join("index.md")).unwrap();
+    assert!(index.ends_with(&format!("\n\n{block}\n")), "{index}");
+    assert!(index.contains("  - src: aube.jpg\n"), "{index}");
+    assert!(dir.join("aube.jpg").is_file());
+    let files = git(
+        &app.repo_dir(),
+        &["show", "--name-only", "--format=", "HEAD"],
+    );
+    assert!(files.contains("content/carnet-vexin/aube.jpg"), "{files}");
+    assert!(files.contains("content/carnet-vexin/index.md"), "{files}");
 }

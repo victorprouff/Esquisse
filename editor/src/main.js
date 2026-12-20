@@ -9,10 +9,13 @@ import { LanguageSupport } from "@codemirror/language";
 import { Prec } from "@codemirror/state";
 import { searchKeymap } from "@codemirror/search";
 
+import { blockExtension, setCatalog } from "./blockview.js";
+import { readCatalog } from "./catalog.js";
 import { exitList, insertLink, run, toggleWrap } from "./commands.js";
 import { createState, documentText } from "./document.js";
 import { livePreview } from "./live.js";
 import * as shortcodes from "./shortcodes.js";
+import { openSheet, slashMenu } from "./sheet.js";
 import { createToolbar } from "./toolbar.js";
 
 const SIMPLE_MODE = "Ce texte est affiché en mode simple pour ne rien modifier (ses fins de ligne sont mélangées).";
@@ -21,8 +24,9 @@ const SIMPLE_MODE = "Ce texte est affiché en mode simple pour ne rien modifier 
  * Replaces a text area with the editor; the text area stays in the form,
  * hidden, and receives every change. Returns the view, or null when the
  * text must stay in the plain text area (see document.js).
+ * `decls`: the theme's photo and gallery shortcodes (shown as blocks).
  */
-export function mount(textarea, { onSave } = {}) {
+export function mount(textarea, { onSave, decls = [] } = {}) {
   const sync = EditorView.updateListener.of((update) => {
     if (update.docChanged) {
       textarea.value = documentText(update.state);
@@ -45,6 +49,8 @@ export function mount(textarea, { onSave } = {}) {
     // Before Markdown's own Enter (list continuation).
     Prec.highest(keymap.of([{ key: "Enter", run: run(exitList) }])),
     livePreview,
+    blockExtension(decls, { onEdit: (view, found) => openSheet(view, found.decl, found) }),
+    slashMenu(decls),
     Prec.high(keymap.of(keys)),
     keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]),
     EditorView.contentAttributes.of({
@@ -61,9 +67,20 @@ export function mount(textarea, { onSave } = {}) {
   ]);
   if (!state) return null;
   const view = new EditorView({ state });
+  // The photo manager's photos, for the blocks' thumbnails.
+  const loadCatalog = () => view.dispatch({ effects: setCatalog.of(readCatalog()) });
+  loadCatalog();
+  document.addEventListener("esquisse:photos", loadCatalog);
+  const inserts = decls.map((d) => ({
+    id: `block-${d.kind}`,
+    label: d.label,
+    title: `Insérer : ${d.label} (ou « / » en début de ligne vide)`,
+    command: (v) => (openSheet(v, d), true),
+    opensDialog: true,
+  }));
   const wrapper = document.createElement("div");
   wrapper.className = "editor";
-  wrapper.append(createToolbar(view), view.dom);
+  wrapper.append(createToolbar(view, inserts), view.dom);
   textarea.after(wrapper);
   textarea.hidden = true;
   // The label pointed at the text area: it now gives the focus to the editor.
@@ -93,6 +110,7 @@ function start() {
   if (!textarea) return;
   const form = textarea.form;
   const view = mount(textarea, {
+    decls: readDecls(form),
     // Ctrl+S: same as « Valider » (the form's default button).
     onSave: () => form?.requestSubmit(form.querySelector(".default-submit") ?? undefined),
   });
@@ -101,6 +119,17 @@ function start() {
     note.className = "hint";
     note.textContent = SIMPLE_MODE;
     textarea.after(note);
+  }
+}
+
+// Declarations given by the page (`data-shortcodes` on the form, built by
+// src/web/edit.rs), kept to the kinds the editor knows.
+function readDecls(form) {
+  try {
+    const all = JSON.parse(form?.dataset.shortcodes ?? "[]");
+    return Array.isArray(all) ? all.filter((d) => d.kind === "photo" || d.kind === "gallery") : [];
+  } catch {
+    return [];
   }
 }
 

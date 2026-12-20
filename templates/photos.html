@@ -56,7 +56,7 @@
   <p class="hint">Ces fichiers sont dans le dossier mais pas dans la liste : ils n'apparaissent pas sur le site.</p>
   <ul class="photo-grid">
     {% for p in ph.unlisted %}
-    <li class="photo-card is-unlisted">
+    <li class="photo-card is-unlisted" data-src="{{ p.src }}">
       <img src="{{ p.thumb }}" alt="" loading="lazy" decoding="async">
       <span class="photo-name">{{ p.src }}</span>
       {% if !readonly %}
