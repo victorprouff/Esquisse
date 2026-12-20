@@ -651,6 +651,9 @@ pub enum TxError {
     Repo(#[from] RepoError),
 }
 
+/// Message shown when the publication to undo is no longer the last one.
+pub const MOVED_MESSAGE: &str = "Quelqu'un a publié entre-temps : la publication à annuler n'est plus la dernière. Voici l'historique à jour.";
+
 /// Message shown when the remote moved and the change cannot be re-applied.
 pub const CONFLICT_MESSAGE: &str = "Le site a été modifié ailleurs entre-temps : rechargez la page. Votre saisie est conservée ci-dessous.";
 
@@ -703,6 +706,69 @@ impl Repo {
             }
         }
         Err(TxError::Conflict(CONFLICT_MESSAGE.to_string()))
+    }
+
+    /// Undoes the last commit of the branch with a new commit (`git revert`),
+    /// never by rewriting history. `expected` is the commit the user saw and
+    /// confirmed: if the branch moved since (after the pull), nothing is done
+    /// and [`TxError::Conflict`] says so. On any failure the working copy is
+    /// put back to the published state.
+    pub async fn revert_last(
+        &self,
+        author: &Author,
+        expected: &str,
+        message: &str,
+    ) -> Result<TxOutcome, TxError> {
+        let guard = self.lock().await;
+        self.pull(&guard).await?;
+        let before = self.head().await?;
+        if before != expected {
+            return Err(TxError::Conflict(MOVED_MESSAGE.to_string()));
+        }
+        let result = async {
+            self.git(&["revert", "--no-commit", "--no-edit", &before])
+                .await?;
+            self.commit(&guard, author, message).await
+        }
+        .await;
+        match result {
+            Ok(false) => {
+                self.reset_merge(&guard, &before).await;
+                return Ok(TxOutcome::Unchanged);
+            }
+            Ok(true) => {}
+            Err(e) => {
+                self.reset_merge(&guard, &before).await;
+                return Err(e.into());
+            }
+        }
+        match self.push(&guard).await {
+            Ok(()) => Ok(TxOutcome::Committed),
+            Err(RepoError::Rejected) => {
+                // Someone published meanwhile: the confirmed publication is
+                // no longer the last one.
+                self.reset_merge(&guard, &before).await;
+                if let Err(e) = self.pull(&guard).await {
+                    tracing::error!(error = %e, "mise à jour après un envoi refusé impossible");
+                }
+                Err(TxError::Conflict(MOVED_MESSAGE.to_string()))
+            }
+            Err(e) => {
+                self.reset_merge(&guard, &before).await;
+                Err(e.into())
+            }
+        }
+    }
+
+    /// Puts branch, index and working tree back to `rev` after a revert that
+    /// did not go through (`git revert --quit`, then `git reset --merge`:
+    /// drops the staged revert and the local commit, if any; neither was
+    /// pushed).
+    async fn reset_merge(&self, _guard: &WriteGuard<'_>, rev: &str) {
+        let _ = self.git(&["revert", "--quit"]).await;
+        if let Err(e) = self.git(&["reset", "--quiet", "--merge", rev]).await {
+            tracing::error!(error = %e, "impossible de revenir à l'état publié après une annulation");
+        }
     }
 
     async fn commit_prepared(

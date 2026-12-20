@@ -5,15 +5,17 @@ use std::collections::HashMap;
 
 use askama::Template;
 use axum::Extension;
+use axum::Form;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
-use axum::response::Response;
+use axum::response::{IntoResponse, Redirect, Response};
 
 use super::pages::load_contract;
 use super::{AppState, PageCtx, Session, error_page, fr, render};
 use crate::content::index::{entry_info, single_info};
 use crate::contract::Contract;
 use crate::history::{self, EntryChange, Owner, PAGE_SIZE, Publication};
+use crate::repo::{Author, MOVED_MESSAGE, TxError, TxOutcome};
 
 pub struct EntryLine {
     pub label: String,
@@ -28,6 +30,8 @@ pub struct PublicationRow {
     pub entries: Vec<EntryLine>,
     pub outside: bool,
     pub pending: bool,
+    /// Link to the undo confirmation (latest publication only).
+    pub undo_href: Option<String>,
 }
 
 #[derive(Template)]
@@ -40,6 +44,8 @@ struct HistoryPage {
     rows: Vec<PublicationRow>,
     newer_href: Option<String>,
     older_href: Option<String>,
+    /// Message after an undo (`?ok=undone`, `?moved=1`): (class, text).
+    notice: Option<(String, String)>,
 }
 
 /// The entry the history is filtered on (`?entry=serie/printemps` or
@@ -132,11 +138,30 @@ pub async fn show(
         }
     };
     let now = chrono::DateTime::<chrono::Local>::from(state.clock().now());
-    let rows = page
+    let mut rows: Vec<PublicationRow> = page
         .publications
         .iter()
         .map(|p| row(&state, &contract, p, now))
         .collect();
+    // Only the latest publication of the whole site can be undone, and only
+    // if Esquisse made it (decisions 2 and 3 of the step 6 plan).
+    if filter.is_none() && page_no == 1 {
+        if let (Some(first), Some(p)) = (rows.first_mut(), page.publications.first()) {
+            if undoable(p) {
+                first.undo_href = Some(state.url("/history/undo"));
+            }
+        }
+    }
+    let notice = if query.get("ok").is_some_and(|v| v == "undone") {
+        Some((
+            "notice-ok".to_string(),
+            "Publication annulée. Le site sera à jour dans une à deux minutes.".to_string(),
+        ))
+    } else if query.contains_key("moved") {
+        Some(("notice-warn".to_string(), MOVED_MESSAGE.to_string()))
+    } else {
+        None
+    };
     let link = |n: usize| {
         let mut url = state.url("/history");
         let mut params = Vec::new();
@@ -174,6 +199,7 @@ pub async fn show(
             rows,
             newer_href: (page_no > 1).then(|| link(page_no - 1)),
             older_href: page.more.then(|| link(page_no + 1)),
+            notice,
         },
     )
 }
@@ -197,6 +223,7 @@ fn row(
             .collect(),
         outside: p.outside,
         pending: p.pending,
+        undo_href: None,
     }
 }
 
@@ -265,6 +292,282 @@ fn entry_line(state: &AppState, contract: &Contract, e: &EntryChange) -> Option<
         href,
         what: parts.join(", "),
     })
+}
+
+// ------------------------------------------------------------------ Undo
+
+/// Whether Esquisse may undo a publication: made with it, inside the folders
+/// of the contract, not a merge (rule 2: never write outside them).
+fn undoable(p: &Publication) -> bool {
+    !p.outside && !p.entries.is_empty()
+}
+
+const OUTSIDE_MESSAGE: &str =
+    "Cette modification a été faite en dehors d'Esquisse : elle ne peut pas être annulée ici.";
+
+/// Why the publication cannot be undone now, if it cannot.
+fn refusal(
+    state: &AppState,
+    contract: &Contract,
+    p: &Publication,
+    session: &Session,
+) -> Option<String> {
+    if !undoable(p) {
+        return Some(OUTSIDE_MESSAGE.to_string());
+    }
+    for e in &p.entries {
+        let key = history::lock_key(&e.owner);
+        if let Some(holder) = state.locks().holder(&key) {
+            if holder.user_id != session.user.id {
+                let label = entry_line(state, contract, e)
+                    .map(|l| l.label)
+                    .unwrap_or_else(|| "ce contenu".to_string());
+                return Some(format!(
+                    "{} modifie {} : attendez la fin de sa modification pour annuler.",
+                    holder.user_name,
+                    fr::lower_first(&label)
+                ));
+            }
+        }
+    }
+    None
+}
+
+/// What undoing the publication will do, one sentence per entry.
+async fn effects(state: &AppState, contract: &Contract, p: &Publication) -> Vec<String> {
+    let id = &p.commit.id;
+    let now = chrono::DateTime::<chrono::Local>::from(state.clock().now());
+    let mut out = Vec::new();
+    for e in &p.entries {
+        let Some(line) = entry_line(state, contract, e) else {
+            continue;
+        };
+        let feminine = match &e.owner {
+            Owner::Single { id } => contract
+                .single(id)
+                .is_some_and(|s| fr::is_feminine(&s.label)),
+            Owner::Entry { type_id, .. } => {
+                contract.content_type(type_id).is_some_and(fr::feminine)
+            }
+        };
+        let e_ = if feminine { "e" } else { "" };
+        // A deleted entry is named by its title before the deletion.
+        let mut label = line.label.clone();
+        if e.deleted {
+            if let (Owner::Entry { type_id, .. }, Some(file)) =
+                (&e.owner, history::owner_file(contract, &e.owner))
+            {
+                if let (Some(ct), Some(title)) = (
+                    contract.content_type(type_id),
+                    history::title_at(state.repo(), &format!("{id}^"), &file).await,
+                ) {
+                    label = format!("{} « {title} »", ct.label);
+                }
+            }
+        }
+        let n_photos = |n: usize| match n {
+            1 => "sa photo".to_string(),
+            n => format!("ses {n} photos"),
+        };
+        let sentence = if e.created {
+            match e.photos_added {
+                0 => format!("{label} sera supprimé{e_} du site."),
+                n => format!("{label} sera supprimé{e_} du site, avec {}.", n_photos(n)),
+            }
+        } else if e.deleted {
+            match e.photos_removed {
+                0 => format!("{label} sera rétabli{e_}."),
+                n => format!("{label} sera rétabli{e_}, avec {}.", n_photos(n)),
+            }
+        } else {
+            let mut parts = Vec::new();
+            if e.edited {
+                let path = history::owner_file(contract, &e.owner).unwrap_or_default();
+                parts.push(
+                    match history::previous_change(state.repo(), id, &path).await {
+                        Some(t) => format!(
+                            "reviendra à sa version précédente (publiée {})",
+                            fr::human_moment(t.with_timezone(&chrono::Local), now)
+                        ),
+                        None => "reviendra à sa version précédente".to_string(),
+                    },
+                );
+            }
+            let photos = |n: usize, one: &str, many: &str| match n {
+                0 => None,
+                1 => Some(one.to_string()),
+                n => Some(many.replace("{n}", &n.to_string())),
+            };
+            parts.extend(photos(
+                e.photos_added,
+                "la photo ajoutée sera retirée",
+                "les {n} photos ajoutées seront retirées",
+            ));
+            parts.extend(photos(
+                e.photos_removed,
+                "la photo retirée sera remise",
+                "les {n} photos retirées seront remises",
+            ));
+            parts.extend(photos(
+                e.photos_replaced,
+                "la photo remplacée retrouvera sa version précédente",
+                "les {n} photos remplacées retrouveront leur version précédente",
+            ));
+            if e.edited {
+                let first = parts.remove(0);
+                if parts.is_empty() {
+                    format!("{label} {first}.")
+                } else {
+                    format!("{label} {first} ; {}.", parts.join(" ; "))
+                }
+            } else {
+                format!("{label} : {}.", parts.join(" ; "))
+            }
+        };
+        out.push(sentence);
+    }
+    out
+}
+
+#[derive(Template)]
+#[template(path = "undo.html")]
+struct UndoPage {
+    ctx: PageCtx,
+    what: String,
+    who: String,
+    when: String,
+    effects: Vec<String>,
+    /// Commit the user confirms: the undo is refused if it is no longer the
+    /// latest one.
+    id: String,
+    refusal: Option<String>,
+    action: String,
+    back: String,
+}
+
+async fn latest(
+    state: &AppState,
+    session: &Session,
+) -> Result<(Contract, Publication), Box<Response>> {
+    state.refresh().await;
+    let contract = load_contract(state, session)?;
+    match history::latest(state.repo(), &contract).await {
+        Ok(Some(p)) => Ok((contract, p)),
+        Ok(None) => Err(Box::new(error_page(
+            state,
+            Some(session),
+            StatusCode::NOT_FOUND,
+            "Rien à annuler",
+            "Aucune publication pour l'instant.",
+        ))),
+        Err(e) => {
+            tracing::error!(error = %e, "lecture de l'historique impossible");
+            Err(Box::new(error_page(
+                state,
+                Some(session),
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Historique indisponible",
+                "L'historique ne peut pas être lu pour le moment. Vos contenus ne sont pas touchés ; réessayez dans un instant.",
+            )))
+        }
+    }
+}
+
+/// Confirmation page: what the undo will do, in words.
+pub async fn show_undo(
+    State(state): State<AppState>,
+    Extension(session): Extension<Session>,
+) -> Response {
+    let (contract, p) = match latest(&state, &session).await {
+        Ok(x) => x,
+        Err(resp) => return *resp,
+    };
+    let now = chrono::DateTime::<chrono::Local>::from(state.clock().now());
+    let c = &p.commit;
+    let page = UndoPage {
+        ctx: PageCtx::new(&state, Some(&session)),
+        what: summary(&c.author, &c.subject),
+        who: c.author.clone(),
+        when: fr::human_moment(c.date.with_timezone(&chrono::Local), now),
+        effects: effects(&state, &contract, &p).await,
+        id: c.id.clone(),
+        refusal: refusal(&state, &contract, &p, &session),
+        action: state.url("/history/undo"),
+        back: state.url("/history"),
+    };
+    let status = if page.refusal.is_some() {
+        StatusCode::CONFLICT
+    } else {
+        StatusCode::OK
+    };
+    render(status, &page)
+}
+
+/// Undoes the latest publication with a new one (`git revert`).
+pub async fn submit_undo(
+    State(state): State<AppState>,
+    Extension(session): Extension<Session>,
+    Form(form): Form<HashMap<String, String>>,
+) -> Response {
+    let (contract, p) = match latest(&state, &session).await {
+        Ok(x) => x,
+        Err(resp) => return *resp,
+    };
+    let moved = || Redirect::to(&state.url("/history?moved=1")).into_response();
+    if form.get("id") != Some(&p.commit.id) {
+        return moved();
+    }
+    if let Some(message) = refusal(&state, &contract, &p, &session) {
+        return error_page(
+            &state,
+            Some(&session),
+            StatusCode::CONFLICT,
+            "Annulation impossible pour l'instant",
+            &message,
+        );
+    }
+    let what = summary(&p.commit.author, &p.commit.subject);
+    let message = format!(
+        "{} : annulation de la dernière publication ({})",
+        session.user.short_name(),
+        fr::lower_first(&what)
+    );
+    let author = Author {
+        name: session.user.name.clone(),
+        email: session.user.email.clone(),
+    };
+    match state
+        .repo()
+        .revert_last(&author, &p.commit.id, &message)
+        .await
+    {
+        Ok(outcome) => {
+            if outcome == TxOutcome::Committed {
+                // Entries the undo removed: same clean-up as a deletion.
+                for e in p.entries.iter().filter(|e| e.created) {
+                    state.locks().forget(&history::lock_key(&e.owner));
+                    if let Owner::Entry { type_id, slug } = &e.owner {
+                        state.pending().clear_entry(type_id, slug);
+                    }
+                }
+                tracing::info!(user = %session.user.id, "dernière publication annulée");
+            }
+            Redirect::to(&state.url("/history?ok=undone")).into_response()
+        }
+        Err(TxError::Conflict(_)) => moved(),
+        Err(e) => {
+            tracing::error!(error = %e, "échec de l'annulation");
+            error_page(
+                &state,
+                Some(&session),
+                StatusCode::BAD_GATEWAY,
+                "Annulation impossible",
+                &format!(
+                    "L'annulation a échoué ({e}). Rien n'a été modifié sur le site ; réessayez dans un instant."
+                ),
+            )
+        }
+    }
 }
 
 #[cfg(test)]

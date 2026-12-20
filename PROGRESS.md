@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-12-20 (étape 6.1)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-12-20 (étape 6.2)
 
 ## État des étapes
 
@@ -35,8 +35,8 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 5.3 Mode Édition : le texte | fait | 4560d99 |
 | 5.4 Mode Édition : blocs Photo et Galerie | fait | a32c595 |
 | 5.5 Mode Source et bascule | fait | c2a13e0 |
-| 6.1 Historique | fait | (ce commit) |
-| 6.2 Annuler la dernière publication | à faire | |
+| 6.1 Historique | fait | 97f35c4 |
+| 6.2 Annuler la dernière publication | fait | (ce commit) |
 | 6.3 Messages d'erreur clairs | à faire | |
 | 6.4 Image Docker | à faire | |
 | 6.5 Intégration continue et publication de l'image | à faire | |
@@ -249,6 +249,11 @@ _(quoi, pourquoi, alternative écartée)_
 - **Historique, page** (6.1) : `/history`, lien « Historique » dans la barre du haut (toutes les pages connectées) et lien « Historique de la série » sous le titre du formulaire (`?entry=serie/slug`, `?single=id` : deux paramètres plutôt qu'un préfixe `single/`, pour qu'un type nommé « single » ne soit pas ambigu ; entrée inconnue ou nom dangereux = 404). Le message affiché est celui du commit **sans le prénom de l'auteur** qu'Esquisse met en tête (« Michel : nouvelle série… » par Michel → « Nouvelle série… ») ; un message écrit ailleurs reste tel quel. Dates en clair à l'heure locale du serveur (`fr::human_moment` : « aujourd'hui à 14 h 32 », « hier à 9 h 05 », « le 1er décembre à 8 h 00 », l'année si ce n'est pas la même). Entrées : titre actuel et lien si elle existe encore, sinon son nom de dossier sans lien. Accord en genre (« série créée », « carnet créé »). Jamais d'identifiant de commit ni de nom de fichier (testé). « ← Plus récent » / « Plus ancien → ».
 - **Constat** (6.1) : Git retire lui-même les `<` et `>` d'un nom d'auteur ; l'échappement HTML est testé avec `&`.
 - **Tests** (6.1) : 3 tests unitaires (rattachement, lecture de la sortie de `git log`, résumé par entrée) + 1 pour les dates + 1 pour le message ; `tests/web_history.rs` (3) : ordre, auteur, entrées et liens, photo ajoutée, création, suppression (sans lien), commit du thème marqué, commit local « pas encore en ligne », nom échappé, pagination à 30, historique d'une série et d'une page unique, filtres inconnus = 404. Essai dans le navigateur sur le site d'essai (ordinateur et 375 px).
+- **Annulation** (6.2) : bouton « Annuler cette publication » sur la première ligne de l'historique complet (page 1, sans filtre), seulement si Esquisse a fait la publication (ni fusion, ni premier commit du dépôt, ni fichier hors des dossiers du contrat). Page de confirmation `/history/undo` : une phrase par entrée (« Série « X » sera supprimée du site, avec ses 3 photos », « … sera rétablie, avec ses 9 photos » avec le titre d'avant la suppression lu par `git show`, « … reviendra à sa version précédente (publiée le 3 décembre à 9 h 05) ; la photo ajoutée sera retirée »). Formulation « (publiée …) » plutôt que « sa version du … », pour que « aujourd'hui » et « hier » restent corrects.
+- **Effet** (6.2) : `Repo::revert_last`, sous le verrou d'écriture : `pull`, vérification que la dernière publication est **celle confirmée** (identifiant en champ caché ; sinon redirection vers l'historique avec « Quelqu'un a publié entre-temps »), `git revert --no-commit`, commit avec l'auteur connecté et le message `Michel : annulation de la dernière publication (modification de la série « X »)`, push. Envoi refusé ou échec : `revert --quit` puis `reset --merge` vers l'état publié (le commit n'avait pas été envoyé), message « Rien n'a été modifié ». Jamais de réécriture de ce qui est publié. Une annulation est une publication comme une autre : on peut l'annuler (ce qui rétablit).
+- **Verrous** (6.2) : refus si une entrée touchée est verrouillée par quelqu'un d'autre, même verrou expiré (nouvelle méthode `LockManager::holder`) : « Victor Prouff modifie série « X » : attendez la fin de sa modification pour annuler. » (formulation sans pronom genré). Vérifié avant la transaction (les verrous sont en mémoire) ; la vérification de l'identifiant après le `pull` garantit que l'analyse de la publication (dossiers, fusion) porte bien sur ce qui est annulé. Entrées supprimées par l'annulation : verrou oublié et photos en attente effacées, comme une suppression.
+- **Constat** (6.2) : les pages ne récupèrent le dépôt distant qu'au plus toutes les 30 secondes (`REFRESH_INTERVAL`), donc la page de confirmation peut montrer une publication déjà dépassée ; c'est sans danger, l'annulation refait un `pull` et refuse si la dernière publication a changé.
+- **Tests** (6.2) : `tests/web_undo.rs` (4) : annuler une modification de titre = fichier identique **à l'octet près**, message et auteur sur le dépôt distant, historique non réécrit, annuler l'annulation ; annuler une création (dossier retiré) et une suppression (dossier et 9 photos rétablis) avec les phrases de confirmation ; refus sans jeton CSRF, quand quelqu'un a publié entre-temps (rien d'envoyé), entrée verrouillée par un autre (pas de bouton), publication du thème (pas de bouton, POST refusé) ; envoi refusé par le dépôt distant : rien ne reste (commit local retiré, copie propre), nouvelle tentative réussie ensuite. Essai dans le navigateur : modification puis annulation, `git diff` vide entre l'avant et l'après.
 - Taille : `static/editor.js` fait 122 Ko compressés après 5.4 (voir le point à valider de 5.2).
 
 ## Points à valider par Victor

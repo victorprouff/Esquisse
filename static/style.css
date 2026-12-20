@@ -105,6 +105,9 @@ h2 { font-size: 1.25rem; margin: 0; }
 .history-meta { margin: 0.15rem 0 0; color: var(--muted); font-size: 0.95rem; }
 .history-meta .badge { margin-left: 0.35rem; }
 .history-entries { margin: 0.35rem 0 0; padding-left: 1.2rem; font-size: 0.95rem; }
+.history-undo { margin: 0.5rem 0 0; }
+.undo-effects { padding-left: 1.2rem; }
+.undo-effects li + li { margin-top: 0.3rem; }
 .history-pages { display: flex; justify-content: space-between; gap: 0.5rem; margin-top: 1rem; }
 .history-link { display: inline-block; margin: -0.25rem 0 0.75rem; font-size: 0.95rem; }
 

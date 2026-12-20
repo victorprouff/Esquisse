@@ -395,6 +395,10 @@ pub fn router(state: AppState) -> Router {
         )
         .route(&p("/preview/single/{id}"), post(preview::request_single))
         .route(&p("/history"), get(history::show))
+        .route(
+            &p("/history/undo"),
+            get(history::show_undo).post(history::submit_undo),
+        )
         .route(&p("/single/{id}/create"), post(create::create_single))
         .route(
             &p("/single/{id}"),

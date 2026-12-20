@@ -20,6 +20,16 @@ pub fn feminine(ct: &ContentType) -> bool {
 }
 
 /// Whether the label is treated as feminine.
+/// The text with its first letter in lower case (« Série « X » » →
+/// « série « X » »), to fit it in a sentence.
+pub fn lower_first(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(c) => c.to_lowercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
 pub fn is_feminine(label: &str) -> bool {
     let f = fold(label.trim());
     let last_word = f.split_whitespace().last().unwrap_or("");

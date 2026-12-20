@@ -35,6 +35,8 @@ pub struct Commit {
     pub id: String,
     /// More than one parent: a merge, made outside Esquisse.
     pub merge: bool,
+    /// No parent: the first commit of the repository.
+    pub root: bool,
     pub author: String,
     pub date: DateTime<FixedOffset>,
     pub subject: String,
@@ -104,7 +106,7 @@ pub struct Publication {
 /// Attaches a commit's files to entries.
 pub fn summarize(contract: &Contract, commit: Commit, pending: bool) -> Publication {
     let mut entries: Vec<EntryChange> = Vec::new();
-    let mut outside = commit.merge;
+    let mut outside = commit.merge || commit.root;
     for file in &commit.files {
         let Some(owner) = owner_of(contract, &file.path) else {
             outside = true;
@@ -187,6 +189,7 @@ pub fn parse_log(out: &str) -> Vec<Commit> {
             Some(Commit {
                 id,
                 merge: parents > 1,
+                root: parents == 0,
                 author,
                 date,
                 subject,
@@ -211,6 +214,72 @@ pub struct Page {
     pub publications: Vec<Publication>,
     /// More publications after this page.
     pub more: bool,
+}
+
+/// Title of an entry's main file as it was at `rev` (before a deletion,
+/// say), if the file existed there and has one.
+pub async fn title_at(repo: &Repo, rev: &str, file: &str) -> Option<String> {
+    let raw = repo.git(&["show", &format!("{rev}:{file}")]).await.ok()?;
+    crate::content::document::Document::parse(raw)
+        .ok()?
+        .summary()
+        .title
+        .filter(|t| !t.trim().is_empty())
+}
+
+/// Date of the last publication before `rev` that touched `path` (the
+/// version an undo brings back).
+pub async fn previous_change(repo: &Repo, rev: &str, path: &str) -> Option<DateTime<FixedOffset>> {
+    let out = repo
+        .git(&[
+            "log",
+            "-1",
+            "--first-parent",
+            "--format=%aI",
+            &format!("{rev}^"),
+            "--",
+            path,
+        ])
+        .await
+        .ok()?;
+    DateTime::parse_from_rfc3339(out.trim()).ok()
+}
+
+/// Folder (entry) or file (single page) of an owner, relative to the site.
+pub fn owner_path(contract: &Contract, owner: &Owner) -> Option<String> {
+    match owner {
+        Owner::Entry { type_id, slug } => {
+            let ct = contract.content_type(type_id)?;
+            Some(format!("{}/{slug}", ct.folder))
+        }
+        Owner::Single { id } => Some(contract.single(id)?.file.clone()),
+    }
+}
+
+/// Main file of an owner (`…/index.md`, or the single page's file).
+pub fn owner_file(contract: &Contract, owner: &Owner) -> Option<String> {
+    match owner {
+        Owner::Entry { .. } => Some(format!("{}/{ENTRY_FILE}", owner_path(contract, owner)?)),
+        Owner::Single { .. } => owner_path(contract, owner),
+    }
+}
+
+/// Lock key of an owner, as the forms use it (`serie/printemps`,
+/// `single/accueil`).
+pub fn lock_key(owner: &Owner) -> String {
+    match owner {
+        Owner::Entry { type_id, slug } => format!("{type_id}/{slug}"),
+        Owner::Single { id } => format!("single/{id}"),
+    }
+}
+
+/// The last publication of the branch, if any.
+pub async fn latest(repo: &Repo, contract: &Contract) -> Result<Option<Publication>, RepoError> {
+    Ok(read(repo, contract, &Query::default())
+        .await?
+        .publications
+        .into_iter()
+        .next())
 }
 
 /// Reads one page of history from the clone, most recent first. Follows the
@@ -358,7 +427,11 @@ body = true
         assert!(!commits[0].merge);
         assert!(commits[1].merge);
         assert!(commits[1].files.is_empty());
-        assert!(!commits[2].merge, "premier commit sans parent");
+        assert!(
+            !commits[2].merge && commits[2].root,
+            "premier commit sans parent"
+        );
+        assert!(!commits[0].root);
         assert_eq!(commits[2].files[1].kind, ChangeKind::Deleted);
         assert!(parse_log("").is_empty());
     }
@@ -369,6 +442,7 @@ body = true
         let commit = |files: &[(ChangeKind, &str)]| Commit {
             id: "x".into(),
             merge: false,
+            root: false,
             author: "Michel".into(),
             date: DateTime::parse_from_rfc3339("2026-12-20T14:32:00+01:00").unwrap(),
             subject: "s".into(),

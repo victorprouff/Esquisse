@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Annuler la dernière publication{% endblock %}
+{% block content %}
+<a class="back" href="{{ back }}">← Retour à l'historique</a>
+<h1>Annuler la dernière publication</h1>
+<p class="history-what">{{ what }}</p>
+<p class="history-meta"><strong>{{ who }}</strong> · {{ when }}</p>
+{% if let Some(message) = refusal %}
+<p class="notice notice-warn" role="alert">{{ message }}</p>
+{% else %}
+{% if effects.is_empty() %}
+<p>Cette publication sera défaite.</p>
+{% else %}
+<p>Si vous annulez cette publication :</p>
+<ul class="undo-effects">
+  {% for e in effects %}<li>{{ e }}</li>{% endfor %}
+</ul>
+{% endif %}
+<p>L'annulation est elle-même une publication : elle apparaîtra dans l'historique et pourra à son tour être annulée. Le site sera à jour dans une à deux minutes.</p>
+<form method="post" action="{{ action }}" class="form">
+  <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
+  <input type="hidden" name="id" value="{{ id }}">
+  <div class="actions">
+    <button type="submit" class="button button-danger">Annuler cette publication</button>
+    <a class="button button-secondary" href="{{ back }}">Ne rien changer</a>
+  </div>
+</form>
+{% endif %}
+{% endblock %}
