@@ -158,3 +158,58 @@ async fn a_block_inserted_with_a_new_photo_is_published_with_it() {
     assert!(files.contains("content/carnet-vexin/aube.jpg"), "{files}");
     assert!(files.contains("content/carnet-vexin/index.md"), "{files}");
 }
+
+/// Step 5.5: without the script, the page is a complete form: the plain
+/// text area (Source mode's equivalent) is sent and saved as typed, and
+/// « Aperçu » opens the compiled page in a new tab.
+#[tokio::test]
+async fn the_page_works_without_the_script() {
+    let mut app = TestApp::new().await;
+    app.login().await;
+    let path = "/edition/edit/page/carnet-vexin";
+    let page = app.get(path).await;
+    assert!(page.body.contains("<textarea"), "zone de texte");
+    assert!(page.body.contains("name=\"body\""), "zone de texte envoyée");
+    let preview = page
+        .body
+        .split("<button")
+        .find(|b| b.contains("id=\"preview-button\""))
+        .expect("bouton Aperçu");
+    assert!(preview.contains("formtarget=\"_blank\""), "{preview}");
+    assert!(
+        preview.contains("formaction=\"/edition/preview/"),
+        "{preview}"
+    );
+
+    let mut fields = scrape_form(&page.body);
+    let body = fields.iter().find(|(k, _)| k == "body").unwrap().1.clone();
+    let typed = body.replacen(
+        "{{< photo \"DSCF135.jpeg\" >}}",
+        "{{< photo src=\"DSCF135.jpeg\" taille=\"large\" >}}",
+        1,
+    );
+    assert_ne!(typed, body);
+    set_field(&mut fields, "body", &typed);
+    let resp = app.post_fields(path, &fields, "publish").await;
+    assert_eq!(resp.status, StatusCode::SEE_OTHER, "{}", resp.body);
+    let index =
+        std::fs::read_to_string(app.repo_dir().join("content/carnet-vexin/index.md")).unwrap();
+    // Sent as a browser sends a text area (\r\n); saved with the file's \n.
+    assert!(index.ends_with(&typed.replace("\r\n", "\n")), "{index}");
+    let diff = git(&app.repo_dir(), &["show", "--format=", "-U0", "HEAD"]);
+    let changed: Vec<&str> = diff
+        .lines()
+        .filter(|l| {
+            (l.starts_with('+') || l.starts_with('-'))
+                && !l.starts_with("+++")
+                && !l.starts_with("---")
+        })
+        .collect();
+    assert_eq!(
+        changed,
+        [
+            "-{{< photo \"DSCF135.jpeg\" >}}",
+            "+{{< photo src=\"DSCF135.jpeg\" taille=\"large\" >}}"
+        ]
+    );
+}

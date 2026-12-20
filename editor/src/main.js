@@ -9,11 +9,12 @@ import { LanguageSupport } from "@codemirror/language";
 import { Prec } from "@codemirror/state";
 import { searchKeymap } from "@codemirror/search";
 
-import { blockExtension, setCatalog } from "./blockview.js";
+import { blockExtension, catalogField, setCatalog } from "./blockview.js";
 import { readCatalog } from "./catalog.js";
 import { exitList, insertLink, run, toggleWrap } from "./commands.js";
 import { createState, documentText } from "./document.js";
 import { livePreview } from "./live.js";
+import { createModes, rememberMode, rememberedMode } from "./modes.js";
 import * as shortcodes from "./shortcodes.js";
 import { openSheet, slashMenu } from "./sheet.js";
 import { createToolbar } from "./toolbar.js";
@@ -26,7 +27,12 @@ const SIMPLE_MODE = "Ce texte est affiché en mode simple pour ne rien modifier 
  * text must stay in the plain text area (see document.js).
  * `decls`: the theme's photo and gallery shortcodes (shown as blocks).
  */
-export function mount(textarea, { onSave, decls = [] } = {}) {
+export function mount(textarea, { onSave, decls = [], mode = "edit", onMode, preview } = {}) {
+  const modes = createModes([
+    livePreview,
+    blockExtension(decls, { onEdit: (view, found) => openSheet(view, found.decl, found) }),
+    slashMenu(decls),
+  ]);
   const sync = EditorView.updateListener.of((update) => {
     if (update.docChanged) {
       textarea.value = documentText(update.state);
@@ -48,9 +54,10 @@ export function mount(textarea, { onSave, decls = [] } = {}) {
     markdownSupport(),
     // Before Markdown's own Enter (list continuation).
     Prec.highest(keymap.of([{ key: "Enter", run: run(exitList) }])),
-    livePreview,
-    blockExtension(decls, { onEdit: (view, found) => openSheet(view, found.decl, found) }),
-    slashMenu(decls),
+    // The page's photos, for blocks and sheets in either mode.
+    catalogField,
+    // Édition (formatting, blocks) or Source (raw Markdown): see modes.js.
+    modes.of(mode),
     Prec.high(keymap.of(keys)),
     keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]),
     EditorView.contentAttributes.of({
@@ -80,7 +87,16 @@ export function mount(textarea, { onSave, decls = [] } = {}) {
   }));
   const wrapper = document.createElement("div");
   wrapper.className = "editor";
-  wrapper.append(createToolbar(view, inserts), view.dom);
+  const setMode = (m) => {
+    if (modes.current(view.state) !== m) view.dispatch(modes.switchTo(m));
+    wrapper.classList.toggle("is-source", m === "source");
+    bar.update(m);
+    onMode?.(m);
+  };
+  const bar = createModeBar({ onMode: setMode, preview });
+  wrapper.append(bar.el, createToolbar(view, inserts), view.dom);
+  wrapper.classList.toggle("is-source", mode === "source");
+  bar.update(mode);
   textarea.after(wrapper);
   textarea.hidden = true;
   // The label pointed at the text area: it now gives the focus to the editor.
@@ -93,6 +109,42 @@ export function mount(textarea, { onSave, decls = [] } = {}) {
     }
   }
   return view;
+}
+
+// « Édition · Source · Aperçu » above the text. Aperçu works the page's own
+// preview button (panel of preview.js, or a new tab without it) and shows
+// whether the panel is open.
+function createModeBar({ onMode, preview }) {
+  const el = document.createElement("div");
+  el.className = "editor-modes";
+  el.setAttribute("role", "group");
+  el.setAttribute("aria-label", "Affichage du texte");
+  const make = (label, title, onClick) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "editor-mode";
+    b.textContent = label;
+    b.title = title;
+    b.addEventListener("click", onClick);
+    el.append(b);
+    return b;
+  };
+  const edit = make("Édition", "Texte mis en forme, photos et galeries en blocs", () => onMode("edit"));
+  const source = make("Source", "Markdown brut, shortcodes en texte", () => onMode("source"));
+  let shown = null;
+  if (preview) {
+    shown = make("Aperçu", "La page telle qu'elle sera publiée", () => preview.click());
+    const sync = () => shown.setAttribute("aria-pressed", String(preview.getAttribute("aria-expanded") === "true"));
+    new MutationObserver(sync).observe(preview, { attributes: true, attributeFilter: ["aria-expanded"] });
+    sync();
+  }
+  return {
+    el,
+    update(mode) {
+      edit.setAttribute("aria-pressed", String(mode === "edit"));
+      source.setAttribute("aria-pressed", String(mode === "source"));
+    },
+  };
 }
 
 // Markdown with GitHub's extensions (task lists, strikethrough, tables) and
@@ -111,6 +163,9 @@ function start() {
   const form = textarea.form;
   const view = mount(textarea, {
     decls: readDecls(form),
+    mode: rememberedMode(),
+    onMode: rememberMode,
+    preview: document.getElementById("preview-button"),
     // Ctrl+S: same as « Valider » (the form's default button).
     onSave: () => form?.requestSubmit(form.querySelector(".default-submit") ?? undefined),
   });

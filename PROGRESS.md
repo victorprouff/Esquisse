@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-12-20 (étape 5.4)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-12-20 (étape 5.5, fin de l'étape 5)
 
 ## État des étapes
 
@@ -33,8 +33,8 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 5.1 Shortcodes : contrat et lecture sans perte | fait | 6569d72 |
 | 5.2 Paquet de l'éditeur | fait | 1b41a8f |
 | 5.3 Mode Édition : le texte | fait | 4560d99 |
-| 5.4 Mode Édition : blocs Photo et Galerie | fait | (ce commit) |
-| 5.5 Mode Source et bascule | à faire | |
+| 5.4 Mode Édition : blocs Photo et Galerie | fait | a32c595 |
+| 5.5 Mode Source et bascule | fait | (ce commit) |
 
 ## Décisions prises en autonomie
 
@@ -230,11 +230,19 @@ _(quoi, pourquoi, alternative écartée)_
 - **Correction hors étape** (trouvée à l'essai 5.4) : le badge « Couverture » s'affichait sur toutes les photos du gestionnaire, `.badge { display: inline-block }` l'emportant sur l'attribut `hidden`. Règle générale ajoutée en tête de `style.css` : `[hidden] { display: none !important; }`.
 - **Tests** (5.4) : JavaScript 70 (+12 : texte d'un nouveau bloc ; insertion d'une photo puis d'une galerie, au milieu d'un paragraphe, en début de ligne, texte vide, `\r\n` ; légende modifiée = seule la ligne du bloc change ; monter / descendre ; supprimer ; glisser-déposer ; shortcode non déclaré ; photos d'un bloc d'après le gestionnaire, motifs). Rust (`tests/web_editor.rs`) : déclarations données à la page ; photo envoyée puis bloc enregistré = un commit avec le texte, le fichier et la photo dans `photos`, sans avertissement. Essai à la main dans le navigateur : affichage des 4 blocs du « Carnet du Vexin », fiche (légende modifiée, seule la balise change), monter, Retour arrière, annuler, menu `/`, galerie insérée, envoi depuis la fiche (photo « à enregistrer » choisie et affichée), bloc rouge, format téléphone (blocs à 375 px, fiche plein écran). **À valider par Victor sur téléphone** : la fiche et l'envoi de photo depuis l'appareil photo ; les boutons Galerie et Photo sont au bout de la barre qui défile (le menu `/` reste l'accès direct).
 - **Largeur de la page** (demande de Victor après 5.4) : la colonne principale passe de 46rem à 96rem (1536 px) sur grand écran ; rien ne change sur téléphone ni quand l'aperçu est ouvert (moitié de l'écran).
+- **Modes** (5.5) : sélecteur « Édition · Source · Aperçu » au-dessus de la barre d'outils. Édition et Source sont **le même document** : la bascule n'échange que des extensions de CodeMirror (un compartiment, `editor/src/modes.js`), jamais le texte (testé : aller-retours sur le « Carnet du Vexin », un texte en `\r\n`, un texte sans saut final, un texte vide ; ni modification ni perte de sélection). Source : Markdown brut en chasse fixe, shortcodes en texte, titres en couleur, marques et citations atténuées (classes CSS, donc mode sombre respecté). La barre d'outils reste dans les deux modes (ses commandes travaillent sur le texte). Le dernier mode est gardé dans le navigateur (`localStorage`, clé `esquisse-mode` ; navigation privée : Édition).
+- **Aperçu dans le sélecteur** (5.5) : le bouton actionne le bouton « Aperçu » de la page (`#preview-button`) plutôt que de dupliquer sa logique : panneau de preview.js (4.3), ou nouvel onglet sans ce script ; il s'affiche enfoncé tant que le panneau est ouvert. Il se combine avec Édition ou Source.
+- **Catalogue des photos hors des modes** (5.5, trouvé à l'essai) : il était rangé avec les extensions du mode Édition et repartait vide à chaque bascule (vignettes remplacées par des noms de fichiers au retour en Édition). Il est maintenant installé une fois, hors des modes ; test ajouté.
+- **Dépendance** (5.5) : `@lezer/highlight` déclaré dans `editor/package.json` à la version déjà installée par CodeMirror (1.2.5), pour la coloration par classes ; aucun nouveau paquet.
+- **Critère de l'étape 5** (5.5) : `tests/e2e_editor.rs`. Le texte attendu (`tests/editor/etape5-texte.md`) est **produit par les fonctions de l'éditeur** dans `editor/test/scenario.test.js` (texte tapé : titre `#`, paragraphe, liste avec une case cochée ; puis Galerie de deux photos, Photo bord à bord avec légende, ↑ sur la photo) ; le test Rust publie ce même texte : « Carnet du Vexin » enregistré sans modification = aucun commit ; nouvelle page, trois photos envoyées, « Publier » = un commit avec le texte à l'octet près et les trois photos (dans `photos`) ; avec Hugo, la page compilée montre la case cochée, la photo bord à bord avec sa légende, puis la galerie (héron puis roseaux). Le texte se termine par une ligne vide : le paragraphe vide où l'éditeur place le curseur après un bloc inséré en fin de texte ; sans effet sur la page.
+- **Sans JavaScript** (5.5) : test ajouté : zone de texte complète envoyée, bouton « Aperçu » en nouvel onglet, enregistrement d'une modification = une seule ligne changée dans le commit (le formulaire envoie `\r\n` comme un navigateur ; le fichier garde ses `\n`).
+- **Tests** (5.5) : JavaScript 75 (+5 : bascules, démarrage en Source, mémorisation, catalogue gardé, scénario de l'étape 5). Rust : 260 tests, `--no-default-features` sans échec. Essai à la main dans le navigateur : bascules (blocs retirés puis rendus, texte identique, aucun événement de saisie), Source, Aperçu ouvert / fermé depuis le sélecteur, format téléphone (trois boutons de 108 px, pas de débordement). Taille : `static/editor.js` 124 Ko compressés.
+- **Étape 5 terminée.** Reste la validation manuelle prévue au cadrage : écrire une page complète avec photos sur ordinateur (Firefox, Chrome) et sur un vrai iPhone (Safari) et un vrai Android (Chrome).
 - Taille : `static/editor.js` fait 122 Ko compressés après 5.4 (voir le point à valider de 5.2).
 
 ## Points à valider par Victor
 
-**Étape 5.2 — taille de l'éditeur, au-dessus de l'objectif** : le plan visait ≤ 90 Ko compressés ; `static/editor.js` fait **113 Ko en gzip** (344 Ko non compressé). Le socle de CodeMirror (`view` + `state`) pèse déjà 65 Ko à lui seul ; s'y ajoutent l'analyseur Markdown, les commandes et la recherche. Après 5.3 : 116 Ko ; après 5.4 : 122 Ko. Le fichier n'est téléchargé qu'une fois par appareil (cache d'un an). Pistes si c'est trop : retirer la recherche (Ctrl+F, ~5 Ko), ou servir aussi une version brotli (98 Ko aujourd'hui, une dépendance de plus). **Proposition : accepter ~125 Ko.**
+**Étape 5.2 — taille de l'éditeur, au-dessus de l'objectif** : le plan visait ≤ 90 Ko compressés ; `static/editor.js` fait **113 Ko en gzip** (344 Ko non compressé). Le socle de CodeMirror (`view` + `state`) pèse déjà 65 Ko à lui seul ; s'y ajoutent l'analyseur Markdown, les commandes et la recherche. Après 5.3 : 116 Ko ; après 5.4 : 122 Ko ; après 5.5 : 124 Ko. Le fichier n'est téléchargé qu'une fois par appareil (cache d'un an). Pistes si c'est trop : retirer la recherche (Ctrl+F, ~5 Ko), ou servir aussi une version brotli (98 Ko aujourd'hui, une dépendance de plus). **Proposition : accepter ~125 Ko.**
 
 Réponses de Victor (13 novembre 2026) :
 

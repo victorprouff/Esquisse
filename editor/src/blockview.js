@@ -14,7 +14,8 @@ export const setCatalog = StateEffect.define();
 
 const EMPTY_CATALOG = { available: false, photos: [] };
 
-const catalogField = StateField.define({
+/** The page's photos; outside the modes, kept across switches. */
+export const catalogField = StateField.define({
   create: () => EMPTY_CATALOG,
   update(value, tr) {
     for (const e of tr.effects) if (e.is(setCatalog)) value = e.value;
@@ -281,8 +282,9 @@ export function blockExtension(decls, { onEdit }) {
     },
   });
 
+  // catalogField is not here: it must outlive a switch to Source mode
+  // (modes.js), so main.js adds it once, outside the modes.
   return [
-    catalogField,
     blockField,
     dropping,
     Prec.high(keymap.of([
@@ -292,4 +294,4 @@ export function blockExtension(decls, { onEdit }) {
   ];
 }
 
-export { catalogField, EMPTY_CATALOG };
+export { EMPTY_CATALOG };
