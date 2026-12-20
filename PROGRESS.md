@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-12-20 (étape 5.2)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-12-20 (étape 5.3)
 
 ## État des étapes
 
@@ -31,8 +31,8 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 4.2 Routes d'aperçu | fait | 5b2b80f |
 | 4.3 Panneau d'aperçu | fait | ec775d4 |
 | 5.1 Shortcodes : contrat et lecture sans perte | fait | 6569d72 |
-| 5.2 Paquet de l'éditeur | fait | (ce commit) |
-| 5.3 Mode Édition : le texte | à faire | |
+| 5.2 Paquet de l'éditeur | fait | 1b41a8f |
+| 5.3 Mode Édition : le texte | fait | (ce commit) |
 | 5.4 Mode Édition : blocs Photo et Galerie | à faire | |
 | 5.5 Mode Source et bascule | à faire | |
 
@@ -210,9 +210,20 @@ _(quoi, pourquoi, alternative écartée)_
 - **Ce que contient 5.2** : l'analyse des shortcodes en JavaScript (`editor/src/shortcodes.js`, même logique que `src/content/shortcodes.rs`, mêmes vecteurs : 42 tests `npm test` dont les vecteurs, l'aller-retour de chaque texte du site de test et les fins de ligne), le document sans perte (`editor/src/document.js` : fins de ligne détectées, `\r\n` conservé, fins mélangées → zone de texte simple) et une fonction `mount` (éditeur Markdown brut : historique, recherche, touches de liste). **La page ne charge pas encore le script** : c'est l'étape 5.3. Essai à la main : chargé dans la page « Carnet du Vexin », l'éditeur s'affiche, rend le texte à l'identique et la zone de texte cachée suit la saisie et l'annulation.
 - Correction de l'analyse des shortcodes (Rust et JS) : `{{{< photo … >}}` (accolade de plus devant) est maintenant lu ; deux vecteurs ajoutés (celui-ci et des emoji, pour les positions UTF-16).
 
+- **Mode Édition** (5.3) : `editor/src/live.js` affiche le Markdown mis en forme sans changer le texte (décorations seulement) : titres en grand, gras, italique, barré, code, liens (texte souligné seul), puces, **cases à cocher cliquables** (un clic ne change que le caractère entre crochets, vérifié dans le navigateur), citations, séparateur, blocs de code et tableaux en chasse fixe. Les marques réapparaissent quand le curseur les touche : à la ligne pour les titres, citations et séparateurs, à l'élément pour le reste. Sans le focus, toutes sont cachées. Les shortcodes restent du texte en chasse fixe, sans mise en forme Markdown à l'intérieur (un `_` dans un nom de fichier n'est pas de l'italique) ; les blocs viennent en 5.4.
+- **Commandes** (5.3) : `editor/src/commands.js`, fonctions pures de l'état testées sans navigateur. Titre : rien → `##` → `###` → rien (`#` → `##` : le titre de niveau 1 est celui de la page). Gras/italique : ajout ou retrait selon les marques autour ou aux bords de la sélection, l'italique ne confond pas avec le gras (`***`). Liste et case : sur chaque ligne sélectionnée, les lignes vides restent vides. Lien : `[texte](https://)` avec l'adresse sélectionnée pour la coller. Ctrl+S = bouton par défaut du formulaire (« Valider »). Tab / Maj+Tab : niveau de liste (Échap puis Tab pour quitter le texte au clavier, règle de CodeMirror).
+- **Sortie de liste** (5.3, trouvé à l'essai) : la touche Entrée de `@codemirror/lang-markdown` sur un élément vide en fin de liste retire la marque **sans ligne vide** ; le paragraphe suivant devenait alors la suite du dernier élément (ligne « paresseuse » de Markdown). Commande ajoutée avant la sienne : l'élément vide devient une ligne vide, le curseur passe au paragraphe suivant (listes de premier niveau ; les listes imbriquées gardent le comportement de CodeMirror : remonter d'un niveau).
+- **Ouvrir un lien** (5.3) : Ctrl/Cmd + clic, seulement pour les adresses absolues (`http(s)://`, `mailto:`) ; une adresse relative serait résolue contre Esquisse, pas contre le site. **Appui long sur téléphone non fait** : il sert déjà à sélectionner le texte ; toucher le lien montre son adresse, modifiable.
+- **Barre d'outils** (5.3) : Titre, G, I, Lien, Liste, Case, Annuler, Rétablir ; cibles de 44 px ; les boutons ne prennent pas le focus (le clavier du téléphone reste ouvert). Écran < 700 px : pendant la saisie, la barre est fixée au bas de la zone visible, au-dessus du clavier (`visualViewport`). Trop large pour 375 px : elle défile horizontalement (Annuler/Rétablir au bout). Photo et Galerie : étape 5.4.
+- **Largeur sur téléphone** (5.3, trouvé à l'essai) : la barre élargissait la page à 457 px (élément de grille `min-width: auto`) ; corrigé (`min-width: 0`).
+- **Page** : `static/editor.js` est chargé (`defer`) sur le formulaire d'une entrée avec texte, sauf en lecture seule. La zone de texte reste dans la page, cachée, et reçoit chaque modification : c'est toujours elle qui est envoyée. Fins de ligne mélangées : zone de texte simple et message. Les styles de l'éditeur sont dans `static/style.css` (feuille unique) ; CodeMirror n'ajoute que son thème de base (nonce, 5.2).
+- **Tests** (5.3) : JavaScript 58 (commandes : texte exact produit ; mise en forme : marques cachées / visibles selon le curseur ; sortie de liste). Rust : `tests/web_editor.rs`, **toutes** les entrées et pages uniques du site de test renvoyées sans modification = aucun commit (le test précédent en couvrait quatre) ; script présent, zone de texte gardée, absent en lecture seule. Essai à la main dans le navigateur (ordinateur et format téléphone) : rendu, `##` qui réapparaît, liste prolongée et terminée, Ctrl+B, case cochée, barre fixée en bas au focus. **À valider par Victor sur un vrai iPhone et un vrai Android** : sélection, clavier, barre au-dessus du clavier.
+- Taille : `static/editor.js` fait maintenant 116 Ko compressés (voir le point à valider de 5.2).
+- **Site d'essai de Victor** (`~/site-essai`, hors dépôt Esquisse, à sa demande) : contrat du thème passé à la forme de l'étape 5 (`kind`, `src`, `caption`, `taille`) et gabarits du thème mis à jour depuis le site de test (liste `photos`, `photo-item.html`, `photos.html`), deux commits dans ce dépôt (`55a41c6`, `40adb59`), non poussés. Conséquence visible : les photos d'une entrée absentes de sa liste `photos` ne sont plus publiées (avertissement Hugo, ex. `renards-a-l-aube`).
+
 ## Points à valider par Victor
 
-**Étape 5.2 — taille de l'éditeur, au-dessus de l'objectif** : le plan visait ≤ 90 Ko compressés ; `static/editor.js` fait **113 Ko en gzip** (344 Ko non compressé). Le socle de CodeMirror (`view` + `state`) pèse déjà 65 Ko à lui seul ; s'y ajoutent l'analyseur Markdown, les commandes et la recherche. Les étapes 5.3 et 5.4 ajouteront encore un peu (~10 Ko). Le fichier n'est téléchargé qu'une fois par appareil (cache d'un an). Pistes si c'est trop : retirer la recherche (Ctrl+F, ~5 Ko), ou servir aussi une version brotli (98 Ko aujourd'hui, une dépendance de plus). **Proposition : accepter ~120 Ko.**
+**Étape 5.2 — taille de l'éditeur, au-dessus de l'objectif** : le plan visait ≤ 90 Ko compressés ; `static/editor.js` fait **113 Ko en gzip** (344 Ko non compressé). Le socle de CodeMirror (`view` + `state`) pèse déjà 65 Ko à lui seul ; s'y ajoutent l'analyseur Markdown, les commandes et la recherche. Après 5.3 : 116 Ko ; 5.4 ajoutera encore un peu. Le fichier n'est téléchargé qu'une fois par appareil (cache d'un an). Pistes si c'est trop : retirer la recherche (Ctrl+F, ~5 Ko), ou servir aussi une version brotli (98 Ko aujourd'hui, une dépendance de plus). **Proposition : accepter ~120 Ko.**
 
 Réponses de Victor (13 novembre 2026) :
 
