@@ -156,6 +156,8 @@ Hugo reste un binaire externe (déjà prévu au cadrage, déjà dans l'image Doc
 
 ## À fournir ou à trancher par Victor
 
+Les cinq points ci-dessous ont été **validés par Victor le 20 décembre 2026**, tels que proposés.
+
 1. **Photo envoyée depuis l'éditeur** : elle est ajoutée à l'entrée **et** à la liste `photos` (même comportement que le gestionnaire de photos). Pour une série, elle apparaîtra donc aussi dans la galerie de la série. Proposition : garder ce comportement en v1 (simple, rien de caché) ; alternative : ne pas l'ajouter à `photos` quand elle n'est placée que dans le texte (mais Hugo affichera alors l'avertissement « photo hors liste »).
 2. **Taille du script** (≈ 80–90 Ko compressé, une fois par appareil) au-dessus de l'objectif « pages de moins de 100 Ko » du cadrage pour la première visite : à valider.
 3. **Mise à jour automatique de l'aperçu** sur ordinateur seulement (pas sur téléphone, pour la batterie et les données) : à valider.
