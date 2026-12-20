@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-11-13 (étape 3.7)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-12-20 (plan des étapes 4 et 5)
 
 ## État des étapes
 
@@ -27,6 +27,14 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 3.5 Date depuis les EXIF | fait | 512bdaa |
 | 3.6 Migration du thème « galerie » | fait | 193c571 |
 | 3.7 HEIC | reporté (décision de Victor, 15 novembre 2026) | |
+| 4.1 Compilation d'aperçu | à faire | |
+| 4.2 Routes d'aperçu | à faire | |
+| 4.3 Panneau d'aperçu | à faire | |
+| 5.1 Shortcodes : contrat et lecture sans perte | à faire | |
+| 5.2 Paquet de l'éditeur | à faire | |
+| 5.3 Mode Édition : le texte | à faire | |
+| 5.4 Mode Édition : blocs Photo et Galerie | à faire | |
+| 5.5 Mode Source et bascule | à faire | |
 
 ## Décisions prises en autonomie
 
@@ -159,6 +167,13 @@ _(quoi, pourquoi, alternative écartée)_
 
 - **Critère de l'étape 3** : `tests/e2e_photos.rs` — nouvelle série, trois photos (une de 3200 px, une avec GPS et orientation 6, un PNG), réordonnancement, couverture sur la deuxième, légende sur la première, « Publier » : **un** commit après la création avec `index.md` et trois JPEG (3000 px au plus, orientation appliquée, sans GPS ni numéro de série), `photos`, `cover` et date (proposée d'après la plus ancienne photo) exacts ; avec Hugo, galerie dans l'ordre choisi avec la légende, et carte de l'accueil sur la couverture. Passe.
 - **Vérification dans le navigateur** (largeur téléphone, site de test migré) : vignettes, actions sans rechargement, envoi par le script (dépôt de fichier simulé), glisser avec la poignée, enregistrement → un commit, photo en tête de liste, légende écrite. Défaut trouvé et corrigé : après mise à jour, le navigateur gardait l'ancienne feuille de style en cache (le paramètre `?v=` était la version de la crate) ; il est désormais une empreinte du contenu des fichiers statiques.
+
+### Étapes 4 et 5 (plan, 20 décembre 2026)
+
+- **Étapes 4 et 5 traitées ensemble** : Victor demande un éditeur « comme Ghost » avec trois modes (Édition, Source, Aperçu) ; le panneau d'aperçu dépend de l'aperçu Hugo (étape 4), qui n'était pas encore fait. Plan : `docs/plan-etapes-4-5.md`, branche `dev/etapes-4-5`.
+- **Éditeur CodeMirror 6 en « aperçu en direct »** plutôt qu'un WYSIWYG à modèle propre (Tiptap/ProseMirror, Milkdown) : le document reste du Markdown, rien n'est régénéré, donc la règle « identique à l'octet près » tient par construction. Contrepartie : les marques Markdown réapparaissent sous le curseur.
+- **Écart au cadrage, validé par Victor** : le cadrage prévoit « zone de texte Markdown avec barre d'outils » et « aucune dépendance JavaScript lourde ». Assoupli pour l'éditeur seulement (≈ 80–90 Ko compressé), avec repli sur la zone de texte sans JavaScript.
+- **Aperçu isolé** : le HTML du thème est servi avec `Content-Security-Policy: sandbox` et dans une `iframe sandbox`, pour qu'aucun script du thème ne puisse agir sur Esquisse.
 
 ## Points à valider par Victor
 
