@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-12-20 (étape 4.1)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-12-20 (étape 4.2)
 
 ## État des étapes
 
@@ -27,8 +27,8 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 3.5 Date depuis les EXIF | fait | 512bdaa |
 | 3.6 Migration du thème « galerie » | fait | 193c571 |
 | 3.7 HEIC | reporté (décision de Victor, 15 novembre 2026) | |
-| 4.1 Compilation d'aperçu | fait | (ce commit) |
-| 4.2 Routes d'aperçu | à faire | |
+| 4.1 Compilation d'aperçu | fait | de15406 |
+| 4.2 Routes d'aperçu | fait | (ce commit) |
 | 4.3 Panneau d'aperçu | à faire | |
 | 5.1 Shortcodes : contrat et lecture sans perte | à faire | |
 | 5.2 Paquet de l'éditeur | à faire | |
@@ -181,6 +181,12 @@ _(quoi, pourquoi, alternative écartée)_
 - **Cache de Hugo par variables d'environnement** (4.1) : `hugo list all` (correspondance fichier → adresse de la page) refuse `--cacheDir` ; `HUGO_CACHEDIR` et `HUGO_RESOURCEDIR` servent aux deux commandes, lancées en parallèle. Adresses rendues relatives à la racine du site (le chemin de base de `baseURL` est retiré), pour fonctionner aussi avec un site servi sous un sous-chemin.
 - **Hugo en snap et `/tmp`** (4.1) : un Hugo installé en snap ne lit pas `/tmp`, où se trouve `DATA_DIR` par défaut en local (avec `SITE_DIR`). En cas d'échec de compilation dans `/tmp`, le message le dit et propose de placer `DATA_DIR` dans le dossier personnel. À revoir en 4.2 si c'est gênant à l'usage (ex. défaut local dans `~/.cache/esquisse`).
 - **Tests d'aperçu** (4.1) : `tests/preview.rs`, ignorés proprement sans Hugo. Ils partagent un cache Hugo conservé entre deux exécutions (`target/tmp/hugo-cache-apercu`) et s'exécutent l'un après l'autre : 5 s au lieu de 30 s par test. Le premier compare l'aperçu sans modification, fichier par fichier, au site compilé à la main par Hugo : identiques.
+
+- **Même code que l'enregistrement** (4.2) : l'étape d'écriture de « Enregistrer » est extraite en `edit::write_submission` (entrée `Submission`, possédée), appelée par la transaction Git **et** par l'aperçu sur la copie ; l'aperçu supprime en plus de la copie les photos qu'un enregistrement retirerait. Les tests d'enregistrement existants passent sans changement.
+- **Adresse de l'aperçu à jeton secret, sans session** (4.2), écart avec le plan (« connexion exigée ») : les pages sont servies sous `/apercu/<jeton>/…`, où le jeton (16 octets aléatoires) est propre à l'utilisateur, gardé en mémoire et oublié à la déconnexion (et au redémarrage). Raison : la page est isolée par `sandbox` (origine opaque) ; dans ce cadre, le navigateur **n'envoie pas** le cookie `SameSite=Strict` avec les images et feuilles de style de la page, qui seraient toutes refusées. Les pages servies : `Content-Security-Policy: sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; frame-ancestors 'self'`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: no-referrer` (le jeton ne fuit pas vers les liens externes du thème). Le jeton ne donne accès qu'au site compilé, en lecture.
+- **Routes** (4.2) : `POST /preview/entry/<type>/<slug>` et `POST /preview/single/<id>` (plutôt que `/apercu/<type>/<slug>` au plan, qui se serait mélangé avec les adresses des pages servies). Verrou d'édition et CSRF exigés comme pour « Enregistrer ». Réponse JSON (`url`, `warnings`) pour le script ; sans script, le bouton « Aperçu » (`formaction`, `formtarget="_blank"`) ouvre la page dans un nouvel onglet. Dossier sans `/` final : redirection ; `..` et liens symboliques sortant du site compilé : 404 (la page `404.html` du thème si elle existe). Images et feuilles de style : `ETag` + `no-cache` (revalidées, 304) ; HTML : `no-store`.
+- **Petit script injecté dans les pages d'aperçu** (4.2, pour 4.3) : `static/preview-frame.js`, ajouté avant `</body>`, signale la position de défilement à Esquisse (`postMessage`) et y revient après une mise à jour (`?esq-y=…`) ; le reste du HTML de Hugo n'est pas modifié.
+- **Tests du web** (4.2) : `tests/web_preview.rs` ; le cache d'images de Hugo de l'application de test est un lien vers le cache partagé des tests (`common::share_hugo_cache`).
 
 ## Points à valider par Victor
 

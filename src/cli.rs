@@ -157,6 +157,12 @@ fn serve() -> anyhow::Result<()> {
         if removed > 0 {
             tracing::info!(removed, "photos en attente abandonnées supprimées");
         }
+        let removed = state
+            .previewer()
+            .cleanup(std::time::Duration::from_secs(24 * 3600));
+        if removed > 0 {
+            tracing::info!(removed, "aperçus inutilisés supprimés");
+        }
         crate::web::serve(state)
             .await
             .context("le serveur web s'est arrêté sur une erreur")

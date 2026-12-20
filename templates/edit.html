@@ -28,6 +28,8 @@
   {% include "fields.html" %}
   {% if !readonly %}
   <div class="actions">
+    {# Without the script: the page opens in a new tab. The script turns this into the preview panel. #}
+    <button type="submit" formaction="{{ preview_action }}" formtarget="_blank" formnovalidate class="button" id="preview-button">Aperçu</button>
     {% if draft %}
     <button type="submit" name="action" value="save" class="button">Enregistrer</button>
     <button type="submit" name="action" value="publish" class="button button-primary">Publier</button>

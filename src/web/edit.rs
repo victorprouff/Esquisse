@@ -37,6 +37,8 @@ pub struct EditPage {
     /// HTML id of the date field the script may fill from the photos'
     /// shooting date (draft entries whose field defaults to `exif`).
     pub exif_field: Option<String>,
+    /// Where the form is sent to build its preview.
+    pub preview_action: String,
 }
 
 /// A photo in the photo manager.
@@ -158,6 +160,7 @@ pub fn edit_page(
         ctx: PageCtx::new(state, Some(session)),
         heading: title,
         action: state.url(&target.path()),
+        preview_action: state.url(&target.preview_path()),
         base_hash: page.base_hash,
         draft: loaded.doc.summary().draft,
         delete_href: match target {
@@ -267,7 +270,7 @@ fn cannot_edit(state: &AppState, session: &Session, message: &str) -> Response {
 }
 
 /// Resolves the target of an entry route.
-fn entry_target(
+pub(super) fn entry_target(
     state: &AppState,
     session: &Session,
     type_id: &str,
@@ -279,7 +282,11 @@ fn entry_target(
 }
 
 /// Resolves the target of a single page route.
-fn single_target(state: &AppState, session: &Session, id: &str) -> Result<Target, Box<Response>> {
+pub(super) fn single_target(
+    state: &AppState,
+    session: &Session,
+    id: &str,
+) -> Result<Target, Box<Response>> {
     let contract = load_contract(state, session)?;
     Target::single(&contract, id).ok_or_else(|| Box::new(not_found(state, session)))
 }
@@ -485,6 +492,224 @@ async fn submit(
     }
 }
 
+/// Everything needed to write a submission into a working copy: owned, so
+/// that the same step can run in a save transaction or in a preview copy.
+#[derive(Clone)]
+pub struct Submission {
+    pub target: Target,
+    pub pairs: Vec<(String, String)>,
+    pub base_hash: String,
+    pub publish: bool,
+    /// Author's short name, for the commit message.
+    pub short: String,
+    /// The entry has a photo manager.
+    pub photo_entry: bool,
+    pub photo_form: Option<crate::content::photos::PhotoForm>,
+    /// Pending photos: name and path of the processed file.
+    pub pending: Vec<(String, std::path::PathBuf)>,
+}
+
+/// What [`write_submission`] wrote.
+pub struct Written {
+    pub prepared: Prepared,
+    pub still_draft: bool,
+}
+
+impl Submission {
+    pub fn new(
+        state: &AppState,
+        session: &Session,
+        target: &Target,
+        pairs: &[(String, String)],
+        base_hash: String,
+        publish: bool,
+    ) -> Submission {
+        let pending_key = super::photos::pending_key(target, session);
+        let pending = pending_key
+            .as_ref()
+            .map(|k| {
+                state
+                    .pending()
+                    .list(k)
+                    .into_iter()
+                    .filter_map(|n| state.pending().path(k, &n).map(|p| (n, p)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        Submission {
+            target: target.clone(),
+            pairs: pairs.to_vec(),
+            base_hash,
+            publish,
+            short: session.user.short_name().to_string(),
+            photo_entry: pending_key.is_some(),
+            photo_form: submitted_photos(state, session, target, pairs),
+            pending,
+        }
+    }
+}
+
+/// Writes a validated submission into the working copy `dir`: the entry's
+/// file and its photos (pending ones copied in, removed ones listed for
+/// deletion). `None` if nothing changes. Used by the save transaction and,
+/// on a copy, by the preview: what is previewed is what would be published.
+pub fn write_submission(
+    dir: &std::path::Path,
+    sub: &Submission,
+) -> Result<Option<Written>, TxError> {
+    let target = &sub.target;
+    let rel = target.rel_path();
+    let fields = target.fields();
+    let has_body = target.has_body();
+    let pairs = sub.pairs.as_slice();
+    let base_hash = &sub.base_hash;
+    let publish = sub.publish;
+    let photo_entry = sub.photo_entry;
+    let photo_form = &sub.photo_form;
+    let pending = &sub.pending;
+    let short = &sub.short;
+    let path = dir.join(&rel);
+    let raw = std::fs::read_to_string(&path).map_err(|_| {
+        TxError::Conflict(
+            "Ce contenu a été supprimé ou déplacé ailleurs entre-temps. Votre saisie est conservée ci-dessous.".to_string(),
+        )
+    })?;
+    if fingerprint(&raw) != *base_hash {
+        return Err(TxError::Conflict(CONFLICT_MESSAGE.to_string()));
+    }
+    let mut doc = Document::parse(raw.clone()).map_err(|e| TxError::Invalid(e.to_string()))?;
+    let form = EntryForm::new(fields, has_body, &doc);
+    let values = form.submitted(pairs);
+    let changes = form
+        .validate(&values, doc.line_ending())
+        .map_err(|_| TxError::Invalid("Certains champs sont à corriger.".to_string()))?;
+    let invalid = |e: crate::content::ContentError| {
+        TxError::Invalid(format!("Enregistrement impossible : {e}."))
+    };
+    apply(&mut doc, &changes).map_err(invalid)?;
+    let was_draft = doc.summary().draft;
+    if publish && was_draft {
+        // Hugo's default is "not a draft": the key is removed rather
+        // than set to false.
+        doc.remove(&["draft"]).map_err(invalid)?;
+    }
+    // Photos: the manager's state if the form carried it, otherwise
+    // pending photos are appended to the list.
+    let mut added = Vec::new();
+    let mut removed = Vec::new();
+    if photo_entry && (photo_form.is_some() || !pending.is_empty()) {
+        let entry_folder = path
+            .parent()
+            .map(std::path::Path::to_path_buf)
+            .unwrap_or_default();
+        let effective = crate::content::photos::effective(&doc, &entry_folder).map_err(|reason| {
+            TxError::Invalid(format!(
+                "Les photos n'ont pas pu être enregistrées : la liste des photos de cette entrée est mal formée ({reason})."
+            ))
+        })?;
+        let current = effective.list.clone();
+        let form = photo_form.clone().unwrap_or_else(|| {
+            let names: Vec<String> = pending.iter().map(|(n, _)| n.clone()).collect();
+            crate::content::photos::PhotoForm::from_doc(
+                &current,
+                crate::content::photos::read_cover(&doc),
+                &names,
+            )
+        });
+        let mut renames: Vec<(String, String)> = Vec::new();
+        for item in &form.items {
+            if item.pending {
+                let Some((_, source)) = pending.iter().find(|(n, _)| *n == item.src) else {
+                    return Err(TxError::Invalid(format!(
+                        "La photo « {} » n'est plus en attente : envoyez-la de nouveau.",
+                        item.src
+                    )));
+                };
+                let final_name = crate::images::unique_name(&item.src, |n| {
+                    entry_folder.join(n).exists()
+                        || renames.iter().any(|(_, f)| f == n)
+                        || form.items.iter().any(|i| !i.pending && i.src == n)
+                });
+                let bytes = std::fs::read(source)
+                    .map_err(|e| TxError::Invalid(format!("Photo en attente illisible ({e}).")))?;
+                crate::content::write::write_bytes_atomic(&entry_folder.join(&final_name), &bytes)
+                    .map_err(invalid)?;
+                added.push(rel.with_file_name(&final_name));
+                renames.push((item.src.clone(), final_name));
+            } else if !entry_folder.join(&item.src).is_file() {
+                return Err(TxError::Invalid(format!(
+                    "La photo « {} » n'existe plus dans le dossier : rechargez la page.",
+                    item.src
+                )));
+            }
+        }
+        // Photos taken out of the list: their file is deleted.
+        for p in &current {
+            let kept = form.items.iter().any(|i| !i.pending && i.src == p.src);
+            if !kept && entry_folder.join(&p.src).is_file() {
+                removed.push(rel.with_file_name(&p.src));
+            }
+        }
+        let rename = |n: &str| {
+            renames
+                .iter()
+                .find(|(a, _)| a == n)
+                .map(|(_, b)| b.clone())
+                .unwrap_or_else(|| n.to_string())
+        };
+        let list = form.to_photos(&current, &rename);
+        let cover = form.cover.as_deref().map(rename);
+        // An entry without `photos` gets one only if the photos really
+        // changed: otherwise the theme keeps showing the folder as is.
+        let unchanged = !effective.explicit
+            && list == current
+            && cover == crate::content::photos::read_cover(&doc);
+        if !unchanged {
+            crate::content::photos::write(&mut doc, &list, cover.as_deref()).map_err(invalid)?;
+        }
+    }
+    let still_draft = doc.summary().draft;
+    if doc.as_str() == raw && added.is_empty() && removed.is_empty() {
+        return Ok(None);
+    }
+    write_atomic(&path, doc.as_str()).map_err(invalid)?;
+    let what = if publish && was_draft {
+        "publication"
+    } else {
+        "modification"
+    };
+    let title = title_of(&doc, target);
+    let mut notes = Vec::new();
+    match added.len() {
+        0 => {}
+        1 => notes.push("1 photo ajoutée".to_string()),
+        n => notes.push(format!("{n} photos ajoutées")),
+    }
+    match removed.len() {
+        0 => {}
+        1 => notes.push("1 photo retirée".to_string()),
+        n => notes.push(format!("{n} photos retirées")),
+    }
+    let photos_note = if notes.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", notes.join(", "))
+    };
+    let mut add = vec![rel.clone()];
+    add.extend(added);
+    Ok(Some(Written {
+        prepared: Prepared {
+            add,
+            remove: removed,
+            message: format!(
+                "{short} : {what} {}{photos_note}",
+                target.describe_of(&title)
+            ),
+        },
+        still_draft,
+    }))
+}
+
 /// Writes, commits and pushes a validated submission.
 async fn save(
     state: &AppState,
@@ -498,160 +723,15 @@ async fn save(
         name: session.user.name.clone(),
         email: session.user.email.clone(),
     };
-    let rel = target.rel_path();
-    let fields = target.fields().to_vec();
-    let has_body = target.has_body();
-    let short = session.user.short_name().to_string();
-    let mut still_draft = false;
     let pending_key = super::photos::pending_key(target, session);
-    let photo_entry = pending_key.is_some();
-    let photo_form = submitted_photos(state, session, target, pairs);
-    let pending: Vec<(String, std::path::PathBuf)> = pending_key
-        .as_ref()
-        .map(|k| {
-            state
-                .pending()
-                .list(k)
-                .into_iter()
-                .filter_map(|n| state.pending().path(k, &n).map(|p| (n, p)))
-                .collect()
-        })
-        .unwrap_or_default();
-
+    let sub = Submission::new(state, session, target, pairs, base_hash, publish);
+    let mut still_draft = false;
     let result = state
         .repo()
         .transaction(&author, |dir| {
-            let path = dir.join(&rel);
-            let raw = std::fs::read_to_string(&path).map_err(|_| {
-                TxError::Conflict(
-                    "Ce contenu a été supprimé ou déplacé ailleurs entre-temps. Votre saisie est conservée ci-dessous.".to_string(),
-                )
-            })?;
-            if fingerprint(&raw) != base_hash {
-                return Err(TxError::Conflict(CONFLICT_MESSAGE.to_string()));
-            }
-            let mut doc = Document::parse(raw.clone()).map_err(|e| TxError::Invalid(e.to_string()))?;
-            let form = EntryForm::new(&fields, has_body, &doc);
-            let values = form.submitted(pairs);
-            let changes = form
-                .validate(&values, doc.line_ending())
-                .map_err(|_| TxError::Invalid("Certains champs sont à corriger.".to_string()))?;
-            let invalid = |e: crate::content::ContentError| {
-                TxError::Invalid(format!("Enregistrement impossible : {e}."))
-            };
-            apply(&mut doc, &changes).map_err(invalid)?;
-            let was_draft = doc.summary().draft;
-            if publish && was_draft {
-                // Hugo's default is "not a draft": the key is removed rather
-                // than set to false.
-                doc.remove(&["draft"]).map_err(invalid)?;
-            }
-            // Photos: the manager's state if the form carried it, otherwise
-            // pending photos are appended to the list.
-            let mut added = Vec::new();
-            let mut removed = Vec::new();
-            if photo_entry && (photo_form.is_some() || !pending.is_empty()) {
-                let entry_folder = path.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
-                let effective = crate::content::photos::effective(&doc, &entry_folder).map_err(|reason| {
-                    TxError::Invalid(format!(
-                        "Les photos n'ont pas pu être enregistrées : la liste des photos de cette entrée est mal formée ({reason})."
-                    ))
-                })?;
-                let current = effective.list.clone();
-                let form = photo_form.clone().unwrap_or_else(|| {
-                    let names: Vec<String> = pending.iter().map(|(n, _)| n.clone()).collect();
-                    crate::content::photos::PhotoForm::from_doc(
-                        &current,
-                        crate::content::photos::read_cover(&doc),
-                        &names,
-                    )
-                });
-                let mut renames: Vec<(String, String)> = Vec::new();
-                for item in &form.items {
-                    if item.pending {
-                        let Some((_, source)) = pending.iter().find(|(n, _)| *n == item.src) else {
-                            return Err(TxError::Invalid(format!(
-                                "La photo « {} » n'est plus en attente : envoyez-la de nouveau.",
-                                item.src
-                            )));
-                        };
-                        let final_name = crate::images::unique_name(&item.src, |n| {
-                            entry_folder.join(n).exists()
-                                || renames.iter().any(|(_, f)| f == n)
-                                || form.items.iter().any(|i| !i.pending && i.src == n)
-                        });
-                        let bytes = std::fs::read(source).map_err(|e| {
-                            TxError::Invalid(format!("Photo en attente illisible ({e})."))
-                        })?;
-                        crate::content::write::write_bytes_atomic(&entry_folder.join(&final_name), &bytes)
-                            .map_err(invalid)?;
-                        added.push(rel.with_file_name(&final_name));
-                        renames.push((item.src.clone(), final_name));
-                    } else if !entry_folder.join(&item.src).is_file() {
-                        return Err(TxError::Invalid(format!(
-                            "La photo « {} » n'existe plus dans le dossier : rechargez la page.",
-                            item.src
-                        )));
-                    }
-                }
-                // Photos taken out of the list: their file is deleted.
-                for p in &current {
-                    let kept = form.items.iter().any(|i| !i.pending && i.src == p.src);
-                    if !kept && entry_folder.join(&p.src).is_file() {
-                        removed.push(rel.with_file_name(&p.src));
-                    }
-                }
-                let rename = |n: &str| {
-                    renames
-                        .iter()
-                        .find(|(a, _)| a == n)
-                        .map(|(_, b)| b.clone())
-                        .unwrap_or_else(|| n.to_string())
-                };
-                let list = form.to_photos(&current, &rename);
-                let cover = form.cover.as_deref().map(rename);
-                // An entry without `photos` gets one only if the photos really
-                // changed: otherwise the theme keeps showing the folder as is.
-                let unchanged = !effective.explicit
-                    && list == current
-                    && cover == crate::content::photos::read_cover(&doc);
-                if !unchanged {
-                    crate::content::photos::write(&mut doc, &list, cover.as_deref()).map_err(invalid)?;
-                }
-            }
-            still_draft = doc.summary().draft;
-            if doc.as_str() == raw && added.is_empty() && removed.is_empty() {
-                return Ok(None);
-            }
-            write_atomic(&path, doc.as_str()).map_err(invalid)?;
-            let what = if publish && was_draft {
-                "publication"
-            } else {
-                "modification"
-            };
-            let title = title_of(&doc, target);
-            let mut notes = Vec::new();
-            match added.len() {
-                0 => {}
-                1 => notes.push("1 photo ajoutée".to_string()),
-                n => notes.push(format!("{n} photos ajoutées")),
-            }
-            match removed.len() {
-                0 => {}
-                1 => notes.push("1 photo retirée".to_string()),
-                n => notes.push(format!("{n} photos retirées")),
-            }
-            let photos_note = if notes.is_empty() {
-                String::new()
-            } else {
-                format!(" ({})", notes.join(", "))
-            };
-            let mut add = vec![rel.clone()];
-            add.extend(added);
-            Ok(Some(Prepared {
-                add,
-                remove: removed,
-                message: format!("{short} : {what} {}{photos_note}", target.describe_of(&title)),
+            Ok(write_submission(dir, &sub)?.map(|w| {
+                still_draft = w.still_draft;
+                w.prepared
             }))
         })
         .await;

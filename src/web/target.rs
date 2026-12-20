@@ -61,6 +61,14 @@ impl Target {
         }
     }
 
+    /// Route building the preview of the form (without the base path).
+    pub fn preview_path(&self) -> String {
+        match self {
+            Target::Entry { ct, slug } => format!("/preview/entry/{}/{slug}", ct.id),
+            Target::Single { single } => format!("/preview/single/{}", single.id),
+        }
+    }
+
     /// Key of the edit lock.
     pub fn lock_key(&self) -> String {
         match self {

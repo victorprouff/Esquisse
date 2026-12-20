@@ -28,6 +28,11 @@ const ASSETS: &[Asset] = &[
         bytes: include_bytes!("../../static/photos.js"),
     },
     Asset {
+        name: "preview-frame.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../static/preview-frame.js"),
+    },
+    Asset {
         name: "icon.svg",
         mime: "image/svg+xml",
         bytes: include_bytes!("../../static/icon.svg"),

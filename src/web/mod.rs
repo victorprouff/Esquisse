@@ -11,6 +11,7 @@ pub mod fr;
 mod login;
 mod pages;
 mod photos;
+mod preview;
 mod target;
 
 use std::net::SocketAddr;
@@ -61,6 +62,10 @@ struct Inner {
     image_slots: tokio::sync::Semaphore,
     /// Last time the working copy was refreshed from the remote.
     last_refresh: std::sync::Mutex<Option<std::time::SystemTime>>,
+    /// Hugo previews.
+    previewer: crate::preview::Previewer,
+    /// Secret part of each user's preview address (user id → token).
+    preview_tokens: std::sync::Mutex<std::collections::HashMap<String, String>>,
 }
 
 /// Minimum interval between two background refreshes of the working copy.
@@ -76,6 +81,7 @@ impl AppState {
     pub fn with_clock(config: Config, repo: Repo, clock: Arc<dyn Clock>) -> AppState {
         let keys = SessionKeys::new(config.secret.expose());
         let pending_root = config.data_dir.join("pending");
+        let preview_settings = crate::preview::PreviewSettings::from_config(&config);
         let dummy_hash =
             crate::auth::hash_password("esquisse-dummy-password").unwrap_or_else(|_| String::new());
         AppState {
@@ -88,6 +94,8 @@ impl AppState {
                 config,
                 dummy_hash,
                 last_refresh: std::sync::Mutex::new(None),
+                previewer: crate::preview::Previewer::new(preview_settings),
+                preview_tokens: std::sync::Mutex::new(std::collections::HashMap::new()),
                 pending: crate::images::pending::PendingStore::new(pending_root),
                 image_slots: tokio::sync::Semaphore::new(
                     std::thread::available_parallelism().map_or(2, |n| n.get()),
@@ -139,6 +147,53 @@ impl AppState {
 
     pub fn clock(&self) -> &Arc<dyn Clock> {
         &self.inner.clock
+    }
+
+    /// Hugo previews.
+    pub fn previewer(&self) -> &crate::preview::Previewer {
+        &self.inner.previewer
+    }
+
+    /// Secret token of a user's preview address, created on first use.
+    /// The compiled pages are served at `/apercu/<token>/…` without a
+    /// session: a sandboxed frame does not send the `SameSite=Strict`
+    /// cookie with the page's own images and style sheets.
+    /// `None` only if the system's random source fails.
+    pub fn preview_token(&self, user: &str) -> Option<String> {
+        let mut tokens = self
+            .inner
+            .preview_tokens
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(t) = tokens.get(user) {
+            return Some(t.clone());
+        }
+        let token = crate::auth::session::new_nonce()?;
+        tokens.insert(user.to_string(), token.clone());
+        Some(token)
+    }
+
+    /// User whose preview a token designates.
+    pub fn preview_user(&self, token: &str) -> Option<String> {
+        let tokens = self
+            .inner
+            .preview_tokens
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        tokens
+            .iter()
+            .find(|(_, t)| crate::auth::session::ct_eq(t.as_bytes(), token.as_bytes()))
+            .map(|(u, _)| u.clone())
+    }
+
+    /// Forgets a user's preview: address and compiled files (logout).
+    pub fn forget_preview(&self, user: &str) {
+        self.inner
+            .preview_tokens
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(user);
+        self.previewer().forget(user);
     }
 
     /// Fast-forwards the working copy from the remote, at most every
@@ -329,6 +384,11 @@ pub fn router(state: AppState) -> Router {
             post(photos::upload).layer(axum::extract::DefaultBodyLimit::max(UPLOAD_MAX_BYTES)),
         )
         .route(&p("/thumb/{type_id}/{slug}/{name}"), get(photos::thumb))
+        .route(
+            &p("/preview/entry/{type_id}/{slug}"),
+            post(preview::request_entry),
+        )
+        .route(&p("/preview/single/{id}"), post(preview::request_single))
         .route(&p("/single/{id}/create"), post(create::create_single))
         .route(
             &p("/single/{id}"),
@@ -346,6 +406,9 @@ pub fn router(state: AppState) -> Router {
             get(login::login_page).post(login::login_submit),
         )
         .route(&p("/static/{file}"), get(assets::serve))
+        .route(&p("/apercu/{token}"), get(preview::serve_bare))
+        .route(&p("/apercu/{token}/"), get(preview::serve_root))
+        .route(&p("/apercu/{token}/{*path}"), get(preview::serve_file))
         .merge(protected);
     if !base.is_empty() {
         let index = p("/");
@@ -377,22 +440,29 @@ async fn security_headers(req: Request, next: Next) -> Response {
     let is_static = req.uri().path().contains("/static/");
     let mut resp = next.run(req).await;
     let h = resp.headers_mut();
-    h.insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static(
-            "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; \
-             object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
-        ),
-    );
+    // Preview pages set their own policy (sandbox, framed by Esquisse).
+    if !h.contains_key(header::CONTENT_SECURITY_POLICY) {
+        h.insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static(
+                "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; \
+                 object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+            ),
+        );
+    }
     h.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
     );
-    h.insert(
-        header::REFERRER_POLICY,
-        HeaderValue::from_static("same-origin"),
-    );
-    h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    if !h.contains_key(header::REFERRER_POLICY) {
+        h.insert(
+            header::REFERRER_POLICY,
+            HeaderValue::from_static("same-origin"),
+        );
+    }
+    if !h.contains_key(header::X_FRAME_OPTIONS) {
+        h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    }
     if !is_static && !h.contains_key(header::CACHE_CONTROL) {
         h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     }

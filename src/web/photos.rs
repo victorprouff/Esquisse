@@ -65,7 +65,7 @@ fn photo_target(
 }
 
 /// Minimal JSON string escaping (the interface script reads these answers).
-fn json_str(s: &str) -> String {
+pub(super) fn json_str(s: &str) -> String {
     let mut out = String::from("\"");
     for c in s.chars() {
         match c {
@@ -80,7 +80,7 @@ fn json_str(s: &str) -> String {
     out
 }
 
-fn json(status: StatusCode, body: String) -> Response {
+pub(super) fn json(status: StatusCode, body: String) -> Response {
     let mut resp = (status, body).into_response();
     resp.headers_mut().insert(
         header::CONTENT_TYPE,

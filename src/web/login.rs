@@ -157,6 +157,7 @@ pub async fn logout(
     Extension(session): Extension<Session>,
 ) -> Response {
     tracing::info!(user = %session.user.id, "déconnexion");
+    state.forget_preview(&session.user.id);
     let mut resp = Redirect::to(&state.url("/login")).into_response();
     resp.headers_mut()
         .append(header::SET_COOKIE, state.cookie(SESSION_COOKIE, "", 0));
