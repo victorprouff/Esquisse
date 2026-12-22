@@ -65,7 +65,7 @@ fn photo_target(
 }
 
 /// Minimal JSON string escaping (the interface script reads these answers).
-fn json_str(s: &str) -> String {
+pub(super) fn json_str(s: &str) -> String {
     let mut out = String::from("\"");
     for c in s.chars() {
         match c {
@@ -80,7 +80,7 @@ fn json_str(s: &str) -> String {
     out
 }
 
-fn json(status: StatusCode, body: String) -> Response {
+pub(super) fn json(status: StatusCode, body: String) -> Response {
     let mut resp = (status, body).into_response();
     resp.headers_mut().insert(
         header::CONTENT_TYPE,
@@ -323,8 +323,11 @@ async fn process_and_store(
         })
         .map(|name| (name, taken))
         .map_err(|e| {
-            tracing::error!(error = %e, "écriture d'une photo en attente impossible");
-            "Enregistrement temporaire de la photo impossible (espace disque ?).".to_string()
+            super::problem::failure(
+                super::problem::classify_text(&e.to_string()),
+                &e,
+                "Les autres photos et votre texte ne sont pas touchés.",
+            )
         })
 }
 

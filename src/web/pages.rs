@@ -8,7 +8,7 @@ use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 
-use super::{AppState, PageCtx, Session, error_page, fr, render};
+use super::{AppState, PageCtx, Session, fr, render};
 use crate::content::index::{date_key, list_entries, single_info};
 use crate::contract::{self, Contract};
 
@@ -78,6 +78,8 @@ fn locked_by(state: &AppState, session: &Session, key: &str) -> Option<String> {
 struct IndexPage {
     ctx: PageCtx,
     flash: Option<&'static str>,
+    /// Photos cited by the saved text but not found (`?missing=…`).
+    missing: Option<String>,
     sections: Vec<TypeSection>,
     singles: Vec<SingleRow>,
     site_url: String,
@@ -89,14 +91,13 @@ pub fn load_contract(state: &AppState, session: &Session) -> Result<Contract, Bo
         .map(|l| l.contract)
         .map_err(|e| {
             tracing::error!(error = %e, "contrat de thème inutilisable");
-            Box::new(error_page(
+            Box::new(super::error_page_detail(
                 state,
                 Some(session),
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Contrat d'édition invalide",
-                &format!(
-                    "Le thème du site ne peut pas être édité pour le moment. Détail pour la personne qui gère le site : {e}"
-                ),
+                "Le thème du site a été modifié et Esquisse ne sait plus quoi y éditer (fichier cms.toml). Les contenus déjà publiés ne sont pas touchés et le site reste en ligne. Prévenez la personne qui gère le thème : le détail ci-dessous lui dira quoi corriger.",
+                Some(e.to_string()),
             ))
         })
 }
@@ -178,6 +179,10 @@ pub async fn index(
         &IndexPage {
             ctx: PageCtx::new(&state, Some(&session)),
             flash: query.get("ok").and_then(|c| flash_message(c)),
+            missing: query
+                .get("missing")
+                .filter(|m| !m.trim().is_empty())
+                .map(|m| m.chars().take(300).collect()),
             sections,
             singles,
             site_url: state.config().site_public_url.clone(),

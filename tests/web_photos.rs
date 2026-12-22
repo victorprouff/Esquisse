@@ -175,10 +175,13 @@ async fn saving_commits_text_and_photos_together() {
             .join("content/series/foret-de-brume/index.md"),
     )
     .unwrap();
-    assert!(
-        index.contains("photos:\n  - src: a.jpg\n  - src: b.jpg\n"),
-        "{index}"
-    );
+    // Not migrated yet: the 8 photos the site already showed, then the new ones.
+    let mut expected = String::from("photos:\n");
+    for i in 1..=8 {
+        expected.push_str(&format!("  - src: photo-0{i}.jpg\n"));
+    }
+    expected.push_str("  - src: a.jpg\n  - src: b.jpg\n");
+    assert!(index.contains(&expected), "{index}");
     assert!(
         index.contains("cover: \"photo-01.jpg\""),
         "couverture d'origine conservée"

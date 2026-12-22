@@ -1,0 +1,47 @@
+# Service Esquisse à ajouter au compose du site (Dokploy, Traefik).
+# Documentation : docs/installation.md. Les variables ${…} sont définies
+# dans l'onglet « Environment » de Dokploy.
+services:
+  esquisse:
+    image: ghcr.io/victorprouff/esquisse:0.6.0
+    restart: unless-stopped
+    environment:
+      # Comptes et clé de session en fichiers (secrets) : le « $ » des hash
+      # Argon2id n'a pas à être échappé.
+      CMS_USERS_FILE: /run/secrets/esquisse_users
+      CMS_SECRET_FILE: /run/secrets/esquisse_secret
+      CMS_PUBLIC_URL: https://${SITE_DOMAIN}/edition
+      SITE_PUBLIC_URL: https://${SITE_DOMAIN}
+      GIT_REPO: git@github.com:${GITHUB_REPO}.git
+      GIT_SSH_KEY_FILE: /run/secrets/esquisse_deploy_key
+      TZ: Europe/Paris
+    secrets:
+      - esquisse_users
+      - esquisse_secret
+      - esquisse_deploy_key
+    volumes:
+      - esquisse-data:/data
+    networks:
+      - dokploy-network
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.esquisse.rule=Host(`${SITE_DOMAIN}`) && PathPrefix(`/edition`)
+      - traefik.http.routers.esquisse.entrypoints=websecure
+      - traefik.http.routers.esquisse.tls.certresolver=letsencrypt
+      - traefik.http.routers.esquisse.priority=200
+      - traefik.http.services.esquisse.loadbalancer.server.port=8080
+
+secrets:
+  esquisse_users:
+    file: ../files/esquisse_users
+  esquisse_secret:
+    file: ../files/esquisse_secret
+  esquisse_deploy_key:
+    file: ../files/esquisse_deploy_key
+
+volumes:
+  esquisse-data:
+
+networks:
+  dokploy-network:
+    external: true

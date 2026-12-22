@@ -193,8 +193,27 @@ async fn security_headers_are_set() {
     let csp = resp.headers["content-security-policy"].to_str().unwrap();
     assert!(csp.contains("default-src 'self'"));
     assert!(csp.contains("frame-ancestors 'none'"));
+    assert!(csp.contains("script-src 'self';"));
+    assert!(!csp.contains("unsafe"), "{csp}");
     assert_eq!(resp.headers["x-content-type-options"], "nosniff");
     assert_eq!(resp.headers["cache-control"], "no-store");
+
+    // Styles: a nonce drawn for each response, given to the page for the
+    // editor's one <style> element.
+    let nonce = csp
+        .split("'nonce-")
+        .nth(1)
+        .and_then(|r| r.split('\'').next())
+        .expect("nonce de style")
+        .to_string();
+    assert!(nonce.len() >= 20);
+    assert!(
+        resp.body
+            .contains(&format!("<meta name=\"csp-nonce\" content=\"{nonce}\">"))
+    );
+    let again = app.get("/edition/login").await;
+    let csp2 = again.headers["content-security-policy"].to_str().unwrap();
+    assert!(!csp2.contains(&nonce), "un nonce par réponse");
 }
 
 #[tokio::test]

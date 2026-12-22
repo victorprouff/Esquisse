@@ -121,6 +121,42 @@ pub fn is_image_name(name: &str) -> bool {
         .any(|ext| lower.ends_with(ext))
 }
 
+/// The photos an entry publishes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Effective {
+    pub list: Vec<Photo>,
+    /// `false` when the entry has no `photos` key yet: the list is then the
+    /// one the theme shows in that case (every image of the folder by file
+    /// name, titles and captions from `resources`).
+    pub explicit: bool,
+}
+
+/// What an entry really publishes: its `photos` list, or, if it has none
+/// (entry not migrated yet), every image of its folder as the theme does.
+pub fn effective(doc: &Document, folder: &std::path::Path) -> Result<Effective, String> {
+    if doc.get(&["photos"]).is_some() {
+        return read(doc).map(|list| Effective {
+            list,
+            explicit: true,
+        });
+    }
+    let list = folder_images(folder)
+        .into_iter()
+        .map(|name| {
+            let (title, caption) = super::migrate::from_resources(doc, &name);
+            Photo {
+                title,
+                caption,
+                ..Photo::new(name)
+            }
+        })
+        .collect();
+    Ok(Effective {
+        list,
+        explicit: false,
+    })
+}
+
 /// `cover`, if it is a string.
 pub fn read_cover(doc: &Document) -> Option<String> {
     doc.get(&["cover"])
@@ -202,6 +238,10 @@ pub enum PhotoAction {
     Down(String),
     Cover(String),
     Remove(String),
+    /// Remove even though the photo is also placed in the text (confirmed).
+    RemoveAnyway(String),
+    /// Keep a photo whose removal was asked, then declined: no change.
+    Keep(String),
     /// Add a file of the folder that is not in the list.
     Add(String),
 }
@@ -218,6 +258,8 @@ impl PhotoAction {
             "down" => PhotoAction::Down(src),
             "cover" => PhotoAction::Cover(src),
             "remove" => PhotoAction::Remove(src),
+            "remove-anyway" => PhotoAction::RemoveAnyway(src),
+            "keep" => PhotoAction::Keep(src),
             "add" => PhotoAction::Add(src),
             _ => return None,
         })
@@ -333,7 +375,7 @@ impl PhotoForm {
                     self.cover = Some(src.clone());
                 }
             }
-            PhotoAction::Remove(src) => {
+            PhotoAction::Remove(src) | PhotoAction::RemoveAnyway(src) => {
                 if let Some(i) = self.index(src) {
                     let removed = self.items.remove(i);
                     if self.cover.as_deref() == Some(src.as_str()) {
@@ -344,6 +386,7 @@ impl PhotoForm {
                     }
                 }
             }
+            PhotoAction::Keep(_) => {}
             PhotoAction::Add(src) => {
                 if self.index(src).is_none() && in_folder(src) {
                     self.items.push(FormPhoto {

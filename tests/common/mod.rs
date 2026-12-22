@@ -648,3 +648,76 @@ impl TestApp {
         self.post(path, &pairs).await
     }
 }
+
+impl TestApp {
+    /// Posts urlencoded fields with extra request headers.
+    pub async fn post_with_headers(
+        &mut self,
+        path: &str,
+        fields: &[(String, String)],
+        extra_headers: &[(&str, &str)],
+    ) -> TestResponse {
+        let body = url::form_urlencoded::Serializer::new(String::new())
+            .extend_pairs(fields)
+            .finish();
+        let mut req = Request::post(path)
+            .header(header::COOKIE, self.cookie_header())
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
+        for (k, v) in extra_headers {
+            req = req.header(*k, *v);
+        }
+        self.send(req.body(Body::from(body)).unwrap()).await
+    }
+
+    /// GET with extra request headers.
+    pub async fn get_with_headers(
+        &mut self,
+        path: &str,
+        extra_headers: &[(&str, &str)],
+    ) -> TestResponse {
+        let mut req = Request::get(path).header(header::COOKIE, self.cookie_header());
+        for (k, v) in extra_headers {
+            req = req.header(*k, *v);
+        }
+        self.send(req.body(Body::empty()).unwrap()).await
+    }
+}
+
+/// Whether Hugo can be run; prints why a test is skipped otherwise.
+pub fn hugo_available() -> bool {
+    let hugo = std::env::var("HUGO_BIN").unwrap_or_else(|_| "hugo".to_string());
+    let ok = Command::new(hugo)
+        .arg("version")
+        .output()
+        .is_ok_and(|o| o.status.success());
+    if !ok {
+        eprintln!("hugo introuvable dans le PATH : test d'aperçu ignoré");
+    }
+    ok
+}
+
+/// Makes the application's Hugo image cache (`DATA_DIR/cache/hugo-resources`)
+/// a link to a cache shared by the tests and kept between runs: without it,
+/// each test would spend half a minute processing the site's photos.
+/// Tests using it must not run Hugo at the same time (see [`hugo_serial`]).
+pub fn share_hugo_cache(data_dir: &Path) {
+    let shared = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("hugo-cache-apercu");
+    for sub in ["resources", "cache"] {
+        std::fs::create_dir_all(shared.join(sub)).unwrap();
+    }
+    std::fs::create_dir_all(data_dir.join("cache")).unwrap();
+    for (link, to) in [("hugo-resources", "resources"), ("hugo", "cache")] {
+        let link = data_dir.join("cache").join(link);
+        if !link.exists() {
+            std::os::unix::fs::symlink(shared.join(to), link).unwrap();
+        }
+    }
+}
+
+/// Serialises the tests of a binary that run Hugo on the shared cache.
+pub async fn hugo_serial() -> tokio::sync::MutexGuard<'static, ()> {
+    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
+        .lock()
+        .await
+}

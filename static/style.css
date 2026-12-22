@@ -2,6 +2,9 @@
    Conçue d'abord pour le téléphone, élargie pour l'ordinateur.
    Texte ≥ 17 px, cibles tactiles ≥ 44 px, mode sombre selon le système. */
 
+/* The `hidden` attribute wins over any `display` below (badges, buttons). */
+[hidden] { display: none !important; }
+
 :root {
   --bg: #f6f4ef;
   --surface: #ffffff;
@@ -83,15 +86,33 @@ h2 { font-size: 1.25rem; margin: 0; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.topbar-link { margin-left: auto; padding: 0 0.5rem; min-height: var(--tap); display: inline-flex; align-items: center; }
 .topbar-user { display: flex; align-items: center; gap: 0.5rem; margin: 0; flex-shrink: 0; }
 .topbar-name { color: var(--muted); display: none; }
 @media (min-width: 640px) { .topbar-name { display: inline; } }
 
 .page {
-  max-width: 46rem;
+  max-width: 96rem;
   margin: 0 auto;
   padding: 1rem max(1rem, env(safe-area-inset-left)) 6rem;
 }
+
+/* Historique */
+.history { list-style: none; margin: 0; padding: 0; }
+.history-item { padding: 0.8rem 0; }
+.history-item + .history-item { border-top: 1px solid var(--line); }
+.history-what { margin: 0; font-weight: 600; }
+.history-meta { margin: 0.15rem 0 0; color: var(--muted); font-size: 0.95rem; }
+.history-meta .badge { margin-left: 0.35rem; }
+.history-entries { margin: 0.35rem 0 0; padding-left: 1.2rem; font-size: 0.95rem; }
+.tech-detail { margin: 0 0 1rem; font-size: 0.9rem; }
+.tech-detail pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--line); padding: 0.6rem; border-radius: 6px; }
+.footer { max-width: 96rem; margin: 2rem auto 1rem; padding: 0 1rem; color: var(--muted); font-size: 0.85rem; }
+.history-undo { margin: 0.5rem 0 0; }
+.undo-effects { padding-left: 1.2rem; }
+.undo-effects li + li { margin-top: 0.3rem; }
+.history-pages { display: flex; justify-content: space-between; gap: 0.5rem; margin-top: 1rem; }
+.history-link { display: inline-block; margin: -0.25rem 0 0.75rem; font-size: 0.95rem; }
 
 /* ---------------------------------------------------------------- Boutons */
 .button, button.button {
@@ -335,3 +356,340 @@ input:disabled, textarea:disabled, select:disabled { opacity: 0.75; }
 .photo-caption { font-size: 0.85rem; color: var(--muted); }
 .js .upload-submit { display: none; }
 .js #photo-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+/* ---------------------------------------------------------------- Aperçu */
+.preview-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.preview-panel[hidden] { display: none; }
+.preview-panel iframe {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: #fff;
+}
+.preview-panel.is-busy iframe { opacity: 0.6; transition: opacity 0.2s; }
+.preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem max(1rem, env(safe-area-inset-right)) 0.5rem max(1rem, env(safe-area-inset-left));
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.preview-status { color: var(--muted); font-size: 0.9rem; }
+.preview-error, .preview-warnings { margin: 0.5rem 1rem; white-space: pre-line; }
+.preview-warnings { padding-left: 2rem; font-size: 0.9rem; }
+
+/* Phone: full screen, the way back at the bottom, within thumb reach. */
+@media (max-width: 999.98px) {
+  .preview-bar {
+    order: 2;
+    border-bottom: 0;
+    border-top: 1px solid var(--line);
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  }
+  .preview-bar .button { flex: 1 1 auto; }
+  .preview-status { display: none; }
+  body.preview-open { overflow: hidden; }
+}
+
+/* Wide screen: the form on the left, the page on the right. */
+@media (min-width: 1000px) {
+  .preview-panel {
+    left: auto;
+    width: 50vw;
+    border-left: 1px solid var(--line);
+  }
+  body.preview-open .topbar { width: 50vw; }
+  body.preview-open .page { width: 50vw; max-width: none; margin: 0; padding-inline: 2rem; }
+}
+
+/* ------------------------------------------------------------ Éditeur de texte
+   static/editor.js (sources : editor/) remplace la zone « Texte ». Mode
+   Édition : le Markdown s'affiche mis en forme, ses marques réapparaissent
+   sous le curseur. */
+
+.editor {
+  /* Élément d'une grille (.field) : sans cela, la largeur de la barre
+     d'outils élargirait la page sur un téléphone. */
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.editor:focus-within { outline: 3px solid var(--accent); outline-offset: 1px; }
+.editor .cm-editor { min-height: 16rem; border-radius: 0 0 var(--radius) var(--radius); }
+.editor .cm-editor.cm-focused { outline: none; }
+.editor .cm-scroller { font: inherit; line-height: 1.6; }
+.editor .cm-content { padding: 0.75rem 0.9rem 1.5rem; caret-color: var(--text); color: var(--text); }
+.editor .cm-line { padding: 0; }
+.editor .cm-cursor { border-left: 2px solid var(--text); }
+.editor .cm-selectionBackground,
+.editor .cm-focused .cm-selectionBackground { background: color-mix(in srgb, var(--accent) 28%, transparent) !important; }
+
+.editor-toolbar {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  padding: 0.3rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: var(--radius) var(--radius) 0 0;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.editor-tool {
+  flex: none;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0 0.7rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.editor-tool:hover, .editor-tool:focus-visible { border-color: var(--line); background: var(--bg); }
+.editor-tool-bold { font-weight: 700; }
+.editor-tool-italic { font-style: italic; font-family: Georgia, serif; }
+/* Téléphone : barre collée au-dessus du clavier pendant la saisie. */
+.editor-toolbar.is-floating {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: auto;
+  bottom: var(--keyboard, 0px);
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+  z-index: 30;
+}
+body.editor-toolbar-floating { padding-bottom: 3.5rem; }
+
+/* Sélecteur « Édition · Source · Aperçu » (editor/src/main.js) */
+.editor-modes {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.3rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.editor-modes + .editor-toolbar { border-radius: 0; }
+.editor-mode {
+  flex: 1 1 0;
+  max-width: 10rem;
+  min-height: var(--tap);
+  padding: 0 0.8rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.editor-mode:hover, .editor-mode:focus-visible { border-color: var(--line); color: var(--text); }
+.editor-mode[aria-pressed="true"] { background: var(--surface); border-color: var(--line); color: var(--text); }
+.editor-mode:last-child { margin-left: auto; }
+
+/* Mode Source : Markdown brut, chasse fixe, couleurs discrètes */
+.editor.is-source .cm-scroller {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.92em;
+}
+.editor.is-source .tok-heading { font-weight: 700; color: var(--accent); }
+.editor.is-source .tok-strong { font-weight: 700; }
+.editor.is-source .tok-emphasis { font-style: italic; }
+.editor.is-source .tok-strike { text-decoration: line-through; }
+.editor.is-source .tok-link { color: var(--accent); }
+.editor.is-source .tok-mark, .editor.is-source .tok-quiet { color: var(--muted); }
+
+/* Mise en forme du Markdown */
+.editor .cm-md-h1 { font-size: 1.75em; font-weight: 700; line-height: 1.25; }
+.editor .cm-md-h2 { font-size: 1.45em; font-weight: 700; line-height: 1.3; }
+.editor .cm-md-h3 { font-size: 1.2em; font-weight: 700; }
+.editor .cm-md-h4, .editor .cm-md-h5, .editor .cm-md-h6 { font-weight: 700; }
+.editor .cm-md-h1, .editor .cm-md-h2 { padding-top: 0.4em; }
+.editor .cm-md-strong { font-weight: 700; }
+.editor .cm-md-em { font-style: italic; }
+.editor .cm-md-strike { text-decoration: line-through; }
+.editor .cm-md-code, .editor .cm-md-codeblock, .editor .cm-md-table, .editor .cm-md-shortcode {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+.editor .cm-md-code { background: var(--bg); border-radius: 4px; padding: 0.05em 0.25em; }
+.editor .cm-md-codeblock { background: var(--bg); }
+.editor .cm-md-shortcode { color: var(--muted); }
+.editor .cm-md-link { color: var(--accent); text-decoration: underline; text-underline-offset: 0.15em; }
+.editor .cm-md-quote { border-left: 3px solid var(--line); padding-left: 0.8rem !important; color: var(--muted); font-style: italic; }
+.editor .cm-md-hr { border-bottom: 2px solid var(--line); line-height: 0.8; margin-bottom: 0.6em; }
+.editor .cm-md-mark, .editor .cm-md-listmark { color: var(--muted); }
+.editor .cm-md-bullet { color: var(--muted); display: inline-block; min-width: 0.6em; }
+.editor .cm-md-done { color: var(--muted); text-decoration: line-through; }
+.editor .cm-md-task {
+  width: 1.15em;
+  height: 1.15em;
+  margin: 0 0.3em 0 0;
+  vertical-align: -0.15em;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* Blocs Photo et Galerie (editor/src/blockview.js) */
+.editor .sc-block {
+  margin: 0.6rem 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  overflow: hidden;
+  cursor: default;
+}
+.editor .sc-block.is-selected { outline: 3px solid var(--accent); outline-offset: 1px; }
+.editor .sc-block.is-missing { border-color: var(--danger); background: var(--err-bg); }
+.editor .sc-block.is-dragging { opacity: 0.5; }
+.editor .sc-body { padding: 0.5rem; cursor: pointer; }
+.editor .sc-photo-img { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: 6px; }
+.editor .sc-photo.sc-size-0 .sc-photo-img { max-width: min(100%, 26rem); }
+.editor .sc-caption, .editor .sc-params, .editor .sc-title, .editor .sc-hint {
+  margin: 0.35rem 0 0;
+  font-size: 0.9em;
+  color: var(--muted);
+}
+.editor .sc-caption { text-align: center; font-style: italic; }
+.editor .sc-title { margin: 0 0 0.4rem; font-weight: 600; color: var(--text); }
+.editor .sc-missing { margin: 0.35rem 0 0; color: var(--err-text); font-weight: 600; overflow-wrap: anywhere; }
+.editor .sc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: 0.3rem; }
+.editor .sc-grid-img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; display: block; }
+.editor .sc-thumb-name, .editor .sc-thumb-missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 4rem;
+  padding: 0.3rem;
+  border: 1px dashed var(--line);
+  border-radius: 4px;
+  font-size: 0.75em;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.editor .sc-thumb-missing { border-color: var(--danger); color: var(--err-text); }
+.editor .sc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  padding: 0.35rem 0.5rem;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.editor .sc-button {
+  min-height: 2.25rem;
+  min-width: 2.25rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9em;
+  cursor: pointer;
+}
+.editor .sc-button:hover, .editor .sc-button:focus-visible { background: var(--bg); }
+.editor .sc-danger { color: var(--danger); margin-left: auto; }
+
+/* Menu « / » en début de ligne */
+.slash-menu {
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-width: 10rem;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.15);
+}
+.slash-menu button {
+  min-height: var(--tap);
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.slash-menu button[aria-selected="true"], .slash-menu button:hover { background: var(--bg); }
+
+/* Fiche d'un bloc : plein écran sur téléphone */
+.sheet {
+  width: min(40rem, 100vw);
+  max-height: min(90vh, 52rem);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+.sheet::backdrop { background: rgb(0 0 0 / 0.45); }
+.sheet-form { display: flex; flex-direction: column; max-height: inherit; }
+.sheet-head { padding: 0.9rem 1rem 0.4rem; border-bottom: 1px solid var(--line); }
+.sheet-head h2 { margin: 0; font-size: 1.15rem; }
+.sheet-body { padding: 0.5rem 1rem 1rem; overflow-y: auto; flex: 1; }
+.sheet-body:focus { outline: none; }
+.sheet-body h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
+.sheet-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--line);
+}
+.sheet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: 0.5rem; }
+.sheet-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.2rem;
+  padding: 0.25rem;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8em;
+  cursor: pointer;
+}
+.sheet-pick.is-chosen { border-color: var(--accent); }
+.sheet-pick.is-unlisted .sheet-thumb { opacity: 0.7; }
+.sheet-thumb { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; display: block; }
+.sheet-name { overflow-wrap: anywhere; text-align: left; }
+.sheet-chosen { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+.sheet-chosen-item { display: grid; grid-template-columns: 3rem 1fr auto auto auto; gap: 0.4rem; align-items: center; }
+.sheet-chosen-item .sheet-thumb { width: 3rem; }
+.sheet-field { display: block; margin-top: 0.9rem; font-weight: 600; }
+.sheet-input { display: block; width: 100%; margin-top: 0.3rem; }
+.sheet-upload { margin-top: 0.9rem; }
+.sheet .visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 699px) {
+  .sheet { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; }
+  .sheet-form { height: 100%; }
+}

@@ -1,9 +1,12 @@
 {% extends "base.html" %}
 {% block title %}{{ heading }}{% endblock %}
-{% block scripts %}<script src="{{ ctx.base }}/static/photos.js?v={{ ctx.version }}" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ ctx.base }}/static/photos.js?v={{ ctx.version }}" defer></script>
+{% if !readonly %}<script src="{{ ctx.base }}/static/preview.js?v={{ ctx.version }}" defer></script>{% endif %}
+{% if has_body && !readonly %}<script src="{{ ctx.base }}/static/editor.js?v={{ ctx.version }}" defer></script>{% endif %}{% endblock %}
 {% block content %}
 <a class="back" href="{{ ctx.base }}/">← Retour à la liste</a>
 <h1>{{ heading }}{% if draft %} <span class="badge badge-draft">Brouillon</span>{% endif %}</h1>
+<a class="history-link" href="{{ history_href }}">{{ history_label }}</a>
 {% if let Some(msg) = notice %}<p class="notice notice-ok" role="status">{{ msg }}</p>{% endif %}
 {% if let Some(msg) = error %}<p class="notice notice-error" role="alert">{{ msg }}</p>{% endif %}
 {% if let Some(lock) = lock %}
@@ -17,17 +20,26 @@
   {% endif %}
 </div>
 {% endif %}
-<form method="post" action="{{ action }}" class="form" id="edit-form">
+<form method="post" action="{{ action }}" class="form" id="edit-form" data-shortcodes="{{ shortcodes_json }}">
   <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
   <input type="hidden" name="base" value="{{ base_hash }}">
   {% if !readonly %}
   {# Default button: Enter in a text field saves, never triggers a photo action. #}
   <button type="submit" name="action" value="save" class="default-submit" tabindex="-1" aria-hidden="true">Valider</button>
   {% endif %}
+  {% if let Some(src) = confirm_remove %}
+  <div class="notice notice-warn confirm-remove" role="alert" id="confirmer-retrait">
+    <p>La photo « {{ src }} » est aussi placée dans le texte. Si vous la retirez, elle disparaîtra aussi de cet endroit de la page.</p>
+    <button type="submit" name="action" value="ph-remove-anyway:{{ src }}" class="button button-danger">Retirer quand même</button>
+    <button type="submit" name="action" value="ph-keep:{{ src }}" class="button">Garder la photo</button>
+  </div>
+  {% endif %}
   {% include "photos.html" %}
   {% include "fields.html" %}
   {% if !readonly %}
   <div class="actions">
+    {# Without the script: the page opens in a new tab. The script turns this into the preview panel. #}
+    <button type="submit" formaction="{{ preview_action }}" formtarget="_blank" formnovalidate class="button" id="preview-button">Aperçu</button>
     {% if draft %}
     <button type="submit" name="action" value="save" class="button">Enregistrer</button>
     <button type="submit" name="action" value="publish" class="button button-primary">Publier</button>
@@ -39,6 +51,16 @@
   {% endif %}
 </form>
 {% if !readonly %}
+{# Preview panel, shown by preview.js: beside the form on a wide screen, full screen on a phone. #}
+<aside id="preview-panel" class="preview-panel" aria-label="Aperçu de la page" hidden>
+  <div class="preview-bar">
+    <span class="preview-status" data-preview-status role="status" aria-live="polite"></span>
+    <button type="button" class="button" data-preview-close>Retour à l'édition</button>
+  </div>
+  <p class="notice notice-error preview-error" data-preview-error role="alert" hidden></p>
+  <ul class="notice notice-warn preview-warnings" data-preview-warnings hidden></ul>
+  <iframe title="Aperçu de la page, telle qu'elle sera publiée" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>
+</aside>
 <div class="secondary-actions">
   <button type="submit" form="edit-form" name="action" value="cancel" class="button" formnovalidate>Annuler les modifications</button>
   {% if let Some(href) = delete_href %}

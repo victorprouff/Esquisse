@@ -12,7 +12,7 @@ use base64::Engine;
 use tokio::process::Command;
 use tokio::sync::{Mutex, MutexGuard};
 
-use crate::config::{Config, GitAuth};
+use crate::config::{Config, GitAuth, KnownHosts};
 
 /// Maximum duration of a single Git command.
 pub const GIT_TIMEOUT: Duration = Duration::from_secs(60);
@@ -95,9 +95,16 @@ impl Repo {
     /// is, or a clone of `GIT_REPO` in `DATA_DIR/repo` (cloned if missing,
     /// fast-forwarded otherwise).
     pub async fn from_config(config: &Config) -> Result<Repo, RepoError> {
+        let auth = match &config.git_auth {
+            GitAuth::SshKey(key, _) => GitAuth::SshKey(
+                key.clone(),
+                known_hosts_file(config).map_err(RepoError::Spawn)?,
+            ),
+            other => other.clone(),
+        };
         let remote = config.git_repo.as_ref().map(|url| Remote {
             url: url.clone(),
-            auth: config.git_auth.clone(),
+            auth,
         });
         match &config.site_dir {
             Some(dir) => Repo::open(dir, &config.git_branch, remote.map(|r| r.auth)).await,
@@ -390,6 +397,16 @@ impl Repo {
         Ok(out.trim().parse().unwrap_or(0))
     }
 
+    /// Ids of the local commits not yet on the remote-tracking branch.
+    pub async fn unpushed_ids(&self) -> Result<Vec<String>, RepoError> {
+        if !self.has_remote {
+            return Ok(Vec::new());
+        }
+        let range = format!("{}..HEAD", self.tracking_ref());
+        let out = self.git(&["rev-list", &range]).await?;
+        Ok(out.lines().map(|l| l.trim().to_string()).collect())
+    }
+
     /// Problems worth reporting at startup: uncommitted files, unpushed
     /// commits. Nothing is modified.
     pub async fn health_warnings(&self) -> Vec<String> {
@@ -430,21 +447,56 @@ impl Repo {
     }
 }
 
+/// File of trusted SSH host keys: `GIT_SSH_KNOWN_HOSTS` as given, or its
+/// content written to `DATA_DIR/ssh_known_hosts`.
+fn known_hosts_file(config: &Config) -> std::io::Result<Option<PathBuf>> {
+    match &config.ssh_known_hosts {
+        Some(KnownHosts::File(path)) => Ok(Some(path.clone())),
+        Some(KnownHosts::Content(text)) => {
+            std::fs::create_dir_all(&config.data_dir)?;
+            let path = config.data_dir.join("ssh_known_hosts");
+            let mut text = text.trim().to_string();
+            text.push('\n');
+            std::fs::write(&path, text)?;
+            Ok(Some(path))
+        }
+        None => {
+            tracing::warn!(
+                "GIT_SSH_KNOWN_HOSTS absente : la clé d'un serveur Git inconnu sera acceptée au premier contact (GitHub est déjà connu de l'image Docker)"
+            );
+            Ok(None)
+        }
+    }
+}
+
 /// Environment variables carrying the remote credentials, and the secret
 /// values to scrub from messages.
 fn auth_env(auth: &GitAuth) -> (Vec<(String, String)>, Vec<String>) {
     match auth {
         GitAuth::None => (Vec::new(), Vec::new()),
-        GitAuth::SshKey(key) => (
-            vec![(
-                "GIT_SSH_COMMAND".into(),
-                format!(
-                    "ssh -i '{}' -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o BatchMode=yes",
-                    key.display().to_string().replace('\'', "'\\''")
+        GitAuth::SshKey(key, known_hosts) => {
+            let quote = |p: &Path| format!("'{}'", p.display().to_string().replace('\'', "'\\''"));
+            // Known host keys: checked strictly. Otherwise the system file
+            // (GitHub's keys in the Docker image) is still checked, and an
+            // unknown server is trusted on first contact.
+            let hosts = match known_hosts {
+                Some(file) => format!(
+                    "-o StrictHostKeyChecking=yes -o UserKnownHostsFile={}",
+                    quote(file)
                 ),
-            )],
-            Vec::new(),
-        ),
+                None => "-o StrictHostKeyChecking=accept-new".to_string(),
+            };
+            (
+                vec![(
+                    "GIT_SSH_COMMAND".into(),
+                    format!(
+                        "ssh -i {} -o IdentitiesOnly=yes {hosts} -o BatchMode=yes",
+                        quote(key)
+                    ),
+                )],
+                Vec::new(),
+            )
+        }
         GitAuth::Token(token) => {
             // The token travels in an HTTP header passed through the
             // environment: it is never written in the URL, in .git/config,
@@ -583,6 +635,26 @@ mod tests {
     }
 
     #[test]
+    fn ssh_host_keys_are_strict_when_known() {
+        let key = PathBuf::from("/run/secrets/cle");
+        let (env, _) = auth_env(&GitAuth::SshKey(key.clone(), None));
+        assert!(
+            env[0].1.contains("StrictHostKeyChecking=accept-new"),
+            "{}",
+            env[0].1
+        );
+        let hosts = PathBuf::from("/data/ssh_known_hosts");
+        let (env, _) = auth_env(&GitAuth::SshKey(key, Some(hosts)));
+        assert!(
+            env[0].1.contains(
+                "-o StrictHostKeyChecking=yes -o UserKnownHostsFile='/data/ssh_known_hosts'"
+            ),
+            "{}",
+            env[0].1
+        );
+    }
+
+    #[test]
     fn label_skips_config_options() {
         let runner = Runner {
             env: &[],
@@ -641,6 +713,9 @@ pub enum TxError {
     Repo(#[from] RepoError),
 }
 
+/// Message shown when the publication to undo is no longer the last one.
+pub const MOVED_MESSAGE: &str = "Quelqu'un a publié entre-temps : la publication à annuler n'est plus la dernière. Voici l'historique à jour.";
+
 /// Message shown when the remote moved and the change cannot be re-applied.
 pub const CONFLICT_MESSAGE: &str = "Le site a été modifié ailleurs entre-temps : rechargez la page. Votre saisie est conservée ci-dessous.";
 
@@ -693,6 +768,69 @@ impl Repo {
             }
         }
         Err(TxError::Conflict(CONFLICT_MESSAGE.to_string()))
+    }
+
+    /// Undoes the last commit of the branch with a new commit (`git revert`),
+    /// never by rewriting history. `expected` is the commit the user saw and
+    /// confirmed: if the branch moved since (after the pull), nothing is done
+    /// and [`TxError::Conflict`] says so. On any failure the working copy is
+    /// put back to the published state.
+    pub async fn revert_last(
+        &self,
+        author: &Author,
+        expected: &str,
+        message: &str,
+    ) -> Result<TxOutcome, TxError> {
+        let guard = self.lock().await;
+        self.pull(&guard).await?;
+        let before = self.head().await?;
+        if before != expected {
+            return Err(TxError::Conflict(MOVED_MESSAGE.to_string()));
+        }
+        let result = async {
+            self.git(&["revert", "--no-commit", "--no-edit", &before])
+                .await?;
+            self.commit(&guard, author, message).await
+        }
+        .await;
+        match result {
+            Ok(false) => {
+                self.reset_merge(&guard, &before).await;
+                return Ok(TxOutcome::Unchanged);
+            }
+            Ok(true) => {}
+            Err(e) => {
+                self.reset_merge(&guard, &before).await;
+                return Err(e.into());
+            }
+        }
+        match self.push(&guard).await {
+            Ok(()) => Ok(TxOutcome::Committed),
+            Err(RepoError::Rejected) => {
+                // Someone published meanwhile: the confirmed publication is
+                // no longer the last one.
+                self.reset_merge(&guard, &before).await;
+                if let Err(e) = self.pull(&guard).await {
+                    tracing::error!(error = %e, "mise à jour après un envoi refusé impossible");
+                }
+                Err(TxError::Conflict(MOVED_MESSAGE.to_string()))
+            }
+            Err(e) => {
+                self.reset_merge(&guard, &before).await;
+                Err(e.into())
+            }
+        }
+    }
+
+    /// Puts branch, index and working tree back to `rev` after a revert that
+    /// did not go through (`git revert --quit`, then `git reset --merge`:
+    /// drops the staged revert and the local commit, if any; neither was
+    /// pushed).
+    async fn reset_merge(&self, _guard: &WriteGuard<'_>, rev: &str) {
+        let _ = self.git(&["revert", "--quit"]).await;
+        if let Err(e) = self.git(&["reset", "--quiet", "--merge", rev]).await {
+            tracing::error!(error = %e, "impossible de revenir à l'état publié après une annulation");
+        }
     }
 
     async fn commit_prepared(

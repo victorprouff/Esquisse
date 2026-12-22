@@ -20,6 +20,16 @@ pub fn feminine(ct: &ContentType) -> bool {
 }
 
 /// Whether the label is treated as feminine.
+/// The text with its first letter in lower case (« Série « X » » →
+/// « série « X » »), to fit it in a sentence.
+pub fn lower_first(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(c) => c.to_lowercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
 pub fn is_feminine(label: &str) -> bool {
     let f = fold(label.trim());
     let last_word = f.split_whitespace().last().unwrap_or("");
@@ -122,6 +132,34 @@ pub fn human_date(raw: &str) -> String {
     }
 }
 
+/// When something happened, from the reader's point of view: « aujourd'hui
+/// à 14 h 32 », « hier à 9 h 05 », « le 12 décembre à 8 h 00 », with the year
+/// when it is not the current one. Times are the server's local time.
+pub fn human_moment(
+    t: chrono::DateTime<chrono::Local>,
+    now: chrono::DateTime<chrono::Local>,
+) -> String {
+    use chrono::{Datelike, Timelike};
+    let time = format!("{} h {:02}", t.hour(), t.minute());
+    let day = t.date_naive();
+    let today = now.date_naive();
+    if day == today {
+        return format!("aujourd'hui à {time}");
+    }
+    if today.pred_opt() == Some(day) {
+        return format!("hier à {time}");
+    }
+    let date = human_date(&day.format("%Y-%m-%d").to_string());
+    let date = if day.year() == today.year() {
+        date.rsplit_once(' ')
+            .map(|(d, _)| d.to_string())
+            .unwrap_or(date)
+    } else {
+        date
+    };
+    format!("le {date} à {time}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -144,6 +182,31 @@ mod tests {
             "nouvelle série"
         );
         assert_eq!(lower("FAQ"), "FAQ");
+    }
+
+    #[test]
+    fn moments() {
+        use chrono::TimeZone;
+        let at = |y, mo, d, h, mi| chrono::Local.with_ymd_and_hms(y, mo, d, h, mi, 0).unwrap();
+        let now = at(2026, 12, 20, 18, 0);
+        assert_eq!(
+            human_moment(at(2026, 12, 20, 14, 32), now),
+            "aujourd'hui à 14 h 32"
+        );
+        assert_eq!(human_moment(at(2026, 12, 19, 9, 5), now), "hier à 9 h 05");
+        assert_eq!(
+            human_moment(at(2026, 12, 1, 8, 0), now),
+            "le 1er décembre à 8 h 00"
+        );
+        assert_eq!(
+            human_moment(at(2025, 3, 12, 23, 59), now),
+            "le 12 mars 2025 à 23 h 59"
+        );
+        let new_year = at(2027, 1, 1, 0, 10);
+        assert_eq!(
+            human_moment(at(2026, 12, 31, 23, 50), new_year),
+            "hier à 23 h 50"
+        );
     }
 
     #[test]

@@ -1,0 +1,59 @@
+# attendu : [[shortcodes]] « video » : kind « video » inconnu ("photo" ou "gallery")
+# attendu : [[shortcodes]] « galerie » : « caption » n'a de sens que pour kind = "photo"
+# attendu : [[shortcodes]] « photo » : « src » est obligatoire quand le shortcode a d'autres paramètres
+# attendu : clé inconnue « lable » dans [[shortcodes]] « faute » (vouliez-vous dire « label » ?)
+# attendu : [[shortcodes]] « mauvais nom! » : nom « mauvais nom! » invalide
+# attendu : [[shortcodes]] « doublon » : paramètre « taille » déclaré deux fois
+# attendu : shortcode « doublon » déclaré deux fois
+# attendu : [[shortcodes]] « doublon », paramètre n° 1 : un champ « choice » doit déclarer ses « options »
+version = 1
+[[singles]]
+id = "accueil"
+label = "Accueil"
+file = "content/_index.md"
+
+[[shortcodes]]
+id = "video"
+label = "Vidéo"
+kind = "video"
+
+[[shortcodes]]
+id = "galerie"
+label = "Galerie"
+kind = "gallery"
+src = "liste"
+caption = "legende"
+
+[[shortcodes]]
+id = "photo"
+label = "Photo"
+kind = "photo"
+caption = "legende"
+
+[[shortcodes]]
+id = "faute"
+lable = "Faute de frappe"
+kind = "photo"
+
+[[shortcodes]]
+id = "mauvais nom!"
+label = "Mauvais"
+kind = "photo"
+
+[[shortcodes]]
+id = "doublon"
+label = "Doublon"
+kind = "photo"
+src = "src"
+  [[shortcodes.params]]
+  id = "taille"
+  label = "Taille"
+  options = []
+  [[shortcodes.params]]
+  id = "taille"
+  label = "Taille encore"
+
+[[shortcodes]]
+id = "doublon"
+label = "Doublon"
+kind = "gallery"

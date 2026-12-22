@@ -8,9 +8,13 @@ mod create;
 mod edit;
 mod form_view;
 pub mod fr;
+mod history;
 mod login;
 mod pages;
 mod photos;
+mod preview;
+pub mod problem;
+mod resend;
 mod target;
 
 use std::net::SocketAddr;
@@ -61,6 +65,10 @@ struct Inner {
     image_slots: tokio::sync::Semaphore,
     /// Last time the working copy was refreshed from the remote.
     last_refresh: std::sync::Mutex<Option<std::time::SystemTime>>,
+    /// Hugo previews.
+    previewer: crate::preview::Previewer,
+    /// Secret part of each user's preview address (user id → token).
+    preview_tokens: std::sync::Mutex<std::collections::HashMap<String, String>>,
 }
 
 /// Minimum interval between two background refreshes of the working copy.
@@ -76,6 +84,7 @@ impl AppState {
     pub fn with_clock(config: Config, repo: Repo, clock: Arc<dyn Clock>) -> AppState {
         let keys = SessionKeys::new(config.secret.expose());
         let pending_root = config.data_dir.join("pending");
+        let preview_settings = crate::preview::PreviewSettings::from_config(&config);
         let dummy_hash =
             crate::auth::hash_password("esquisse-dummy-password").unwrap_or_else(|_| String::new());
         AppState {
@@ -88,6 +97,8 @@ impl AppState {
                 config,
                 dummy_hash,
                 last_refresh: std::sync::Mutex::new(None),
+                previewer: crate::preview::Previewer::new(preview_settings),
+                preview_tokens: std::sync::Mutex::new(std::collections::HashMap::new()),
                 pending: crate::images::pending::PendingStore::new(pending_root),
                 image_slots: tokio::sync::Semaphore::new(
                     std::thread::available_parallelism().map_or(2, |n| n.get()),
@@ -139,6 +150,53 @@ impl AppState {
 
     pub fn clock(&self) -> &Arc<dyn Clock> {
         &self.inner.clock
+    }
+
+    /// Hugo previews.
+    pub fn previewer(&self) -> &crate::preview::Previewer {
+        &self.inner.previewer
+    }
+
+    /// Secret token of a user's preview address, created on first use.
+    /// The compiled pages are served at `/apercu/<token>/…` without a
+    /// session: a sandboxed frame does not send the `SameSite=Strict`
+    /// cookie with the page's own images and style sheets.
+    /// `None` only if the system's random source fails.
+    pub fn preview_token(&self, user: &str) -> Option<String> {
+        let mut tokens = self
+            .inner
+            .preview_tokens
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(t) = tokens.get(user) {
+            return Some(t.clone());
+        }
+        let token = crate::auth::session::new_nonce()?;
+        tokens.insert(user.to_string(), token.clone());
+        Some(token)
+    }
+
+    /// User whose preview a token designates.
+    pub fn preview_user(&self, token: &str) -> Option<String> {
+        let tokens = self
+            .inner
+            .preview_tokens
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        tokens
+            .iter()
+            .find(|(_, t)| crate::auth::session::ct_eq(t.as_bytes(), token.as_bytes()))
+            .map(|(u, _)| u.clone())
+    }
+
+    /// Forgets a user's preview: address and compiled files (logout).
+    pub fn forget_preview(&self, user: &str) {
+        self.inner
+            .preview_tokens
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(user);
+        self.previewer().forget(user);
     }
 
     /// Fast-forwards the working copy from the remote, at most every
@@ -216,6 +274,11 @@ pub struct PageCtx {
     pub user_name: Option<String>,
     pub csrf: String,
     pub version: &'static str,
+    /// Esquisse's version (`Cargo.toml`), shown in the footer.
+    pub app_version: &'static str,
+    /// This response's style nonce (see [`security_headers`]): the editor
+    /// gives it to the `<style>` element CodeMirror adds.
+    pub csp_nonce: String,
 }
 
 impl PageCtx {
@@ -227,6 +290,8 @@ impl PageCtx {
             user_name: session.map(|s| s.user.name.clone()),
             csrf: session.map(|s| s.csrf.clone()).unwrap_or_default(),
             version: assets::version(),
+            app_version: env!("CARGO_PKG_VERSION"),
+            csp_nonce: CSP_NONCE.try_with(Clone::clone).unwrap_or_default(),
         }
     }
 }
@@ -248,6 +313,8 @@ struct ErrorPage {
     ctx: PageCtx,
     title: String,
     message: String,
+    /// Technical detail, folded under « Détail technique ».
+    detail: Option<String>,
 }
 
 /// An error page with a title and a message.
@@ -258,14 +325,58 @@ pub fn error_page(
     title: &str,
     message: &str,
 ) -> Response {
+    error_page_detail(state, session, status, title, message, None)
+}
+
+/// [`error_page`] with a technical detail, folded. A server error without an
+/// incident number gets one, logged with the page's message.
+pub fn error_page_detail(
+    state: &AppState,
+    session: Option<&Session>,
+    status: StatusCode,
+    title: &str,
+    message: &str,
+    detail: Option<String>,
+) -> Response {
+    let mut message = message.to_string();
+    if status.is_server_error() && !message.contains("Numéro d'incident") {
+        let incident = problem::incident_id();
+        tracing::error!(%incident, %status, %title, %message, "page d'erreur");
+        message = format!("{message} Numéro d'incident : {incident}.");
+    }
     render(
         status,
         &ErrorPage {
             ctx: PageCtx::new(state, session),
             title: title.to_string(),
-            message: message.to_string(),
+            message,
+            detail,
         },
     )
+}
+
+/// Turns a panic in a handler into the 500 page (in French, with an
+/// incident number) instead of a dropped connection.
+pub async fn catch_panics(State(state): State<AppState>, req: Request, next: Next) -> Response {
+    // The handler runs in its own task (so that a panic is caught there);
+    // it keeps the response's CSP nonce.
+    let nonce = CSP_NONCE.try_with(Clone::clone).unwrap_or_default();
+    match tokio::spawn(CSP_NONCE.scope(nonce, next.run(req))).await {
+        Ok(resp) => resp,
+        Err(e) => {
+            let incident = problem::incident_id();
+            tracing::error!(%incident, error = %e, "erreur interne (panique)");
+            error_page(
+                &state,
+                None,
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Erreur interne",
+                &format!(
+                    "Une erreur inattendue s'est produite. Si vous étiez en train d'enregistrer, revenez en arrière : votre saisie est peut-être encore dans la page précédente. Prévenez la personne qui a installé Esquisse. Numéro d'incident : {incident}."
+                ),
+            )
+        }
+    }
 }
 
 /// Reads a cookie from the request headers.
@@ -329,6 +440,16 @@ pub fn router(state: AppState) -> Router {
             post(photos::upload).layer(axum::extract::DefaultBodyLimit::max(UPLOAD_MAX_BYTES)),
         )
         .route(&p("/thumb/{type_id}/{slug}/{name}"), get(photos::thumb))
+        .route(
+            &p("/preview/entry/{type_id}/{slug}"),
+            post(preview::request_entry),
+        )
+        .route(&p("/preview/single/{id}"), post(preview::request_single))
+        .route(&p("/history"), get(history::show))
+        .route(
+            &p("/history/undo"),
+            get(history::show_undo).post(history::submit_undo),
+        )
         .route(&p("/single/{id}/create"), post(create::create_single))
         .route(
             &p("/single/{id}"),
@@ -346,6 +467,9 @@ pub fn router(state: AppState) -> Router {
             get(login::login_page).post(login::login_submit),
         )
         .route(&p("/static/{file}"), get(assets::serve))
+        .route(&p("/apercu/{token}"), get(preview::serve_bare))
+        .route(&p("/apercu/{token}/"), get(preview::serve_root))
+        .route(&p("/apercu/{token}/{*path}"), get(preview::serve_file))
         .merge(protected);
     if !base.is_empty() {
         let index = p("/");
@@ -358,6 +482,7 @@ pub fn router(state: AppState) -> Router {
             .route("/", get(to_index));
     }
     app.fallback(not_found)
+        .layer(middleware::from_fn_with_state(state.clone(), catch_panics))
         .layer(middleware::from_fn(security_headers))
         .with_state(state)
 }
@@ -372,31 +497,60 @@ async fn not_found(State(state): State<AppState>) -> Response {
     )
 }
 
+tokio::task_local! {
+    /// Nonce of the response being built, for [`PageCtx`].
+    static CSP_NONCE: String;
+}
+
 /// Adds security headers to every response.
+///
+/// Styles: the policy allows the site's own files and, through a nonce
+/// drawn for each response, the one `<style>` element the text editor's
+/// library (CodeMirror) needs. No inline script, no `'unsafe-inline'`.
 async fn security_headers(req: Request, next: Next) -> Response {
     let is_static = req.uri().path().contains("/static/");
-    let mut resp = next.run(req).await;
+    let nonce = crate::auth::session::new_nonce().unwrap_or_default();
+    let mut resp = CSP_NONCE.scope(nonce.clone(), next.run(req)).await;
     let h = resp.headers_mut();
-    h.insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static(
-            "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; \
-             object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
-        ),
-    );
+    // Preview pages set their own policy (sandbox, framed by Esquisse).
+    if !h.contains_key(header::CONTENT_SECURITY_POLICY) {
+        let style = if nonce.is_empty() {
+            "'self'".to_string()
+        } else {
+            format!("'self' 'nonce-{nonce}'")
+        };
+        let policy = format!(
+            "default-src 'self'; img-src 'self' data:; style-src {style}; script-src 'self'; \
+             object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+        );
+        if let Ok(v) = HeaderValue::from_str(&policy) {
+            h.insert(header::CONTENT_SECURITY_POLICY, v);
+        }
+    }
     h.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
     );
-    h.insert(
-        header::REFERRER_POLICY,
-        HeaderValue::from_static("same-origin"),
-    );
-    h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    if !h.contains_key(header::REFERRER_POLICY) {
+        h.insert(
+            header::REFERRER_POLICY,
+            HeaderValue::from_static("same-origin"),
+        );
+    }
+    if !h.contains_key(header::X_FRAME_OPTIONS) {
+        h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    }
     if !is_static && !h.contains_key(header::CACHE_CONTROL) {
         h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     }
     resp
+}
+
+fn is_urlencoded(headers: &HeaderMap) -> bool {
+    headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("application/x-www-form-urlencoded"))
 }
 
 /// Requires a valid session; checks the CSRF token of every `POST`;
@@ -406,6 +560,16 @@ async fn require_session(State(state): State<AppState>, req: Request, next: Next
     let data =
         read_cookie(req.headers(), SESSION_COOKIE).and_then(|c| state.keys().verify(&c, now));
     let Some(data) = data else {
+        // A form sent after the session expired: keep what was typed.
+        if req.method() == Method::POST && is_urlencoded(req.headers()) {
+            let same_origin = resend::same_origin(&state, req.headers());
+            let action = req.uri().to_string();
+            if let Ok(bytes) = to_bytes(req.into_body(), MAX_FORM_BYTES).await {
+                if same_origin && resend::worth_keeping(&bytes) {
+                    return resend::session_expired(&state, &action, &bytes);
+                }
+            }
+        }
         return Redirect::to(&state.url("/login")).into_response();
     };
     let Some(user) = state.config().user(&data.user).cloned() else {
@@ -433,6 +597,9 @@ async fn require_session(State(state): State<AppState>, req: Request, next: Next
             .get("x-csrf-token")
             .and_then(|v| v.to_str().ok())
             .map(str::to_string);
+        let same_origin = resend::same_origin(&state, req.headers());
+        let action = req.uri().to_string();
+        let mut kept_form = None;
         let token = if content_type.starts_with("multipart/form-data") {
             // Photo uploads: the body may weigh hundreds of megabytes and is
             // streamed to the handler; the token comes from the header (JS)
@@ -452,11 +619,12 @@ async fn require_session(State(state): State<AppState>, req: Request, next: Next
                         Some(&session),
                         StatusCode::PAYLOAD_TOO_LARGE,
                         "Envoi trop volumineux",
-                        "Le formulaire envoyé est trop volumineux.",
+                        "Le formulaire envoyé dépasse 2 Mo : il n'a pas été pris en compte et rien n'a été publié. Revenez en arrière (votre saisie est encore dans la page précédente) et raccourcissez le texte, ou découpez-le en plusieurs publications.",
                     );
                 }
             };
             let token = if content_type.starts_with("application/x-www-form-urlencoded") {
+                kept_form = Some(bytes.clone());
                 form_value(&bytes, "csrf")
             } else {
                 header_token
@@ -466,6 +634,9 @@ async fn require_session(State(state): State<AppState>, req: Request, next: Next
         };
         if !token.is_some_and(|t| state.keys().check_csrf(&data.nonce, &t)) {
             tracing::warn!(user = %session.user.id, "requête POST refusée : jeton CSRF absent ou invalide");
+            if let Some(bytes) = kept_form.filter(|b| same_origin && resend::worth_keeping(b)) {
+                return resend::page_expired(&state, &session, &action, &bytes);
+            }
             return error_page(
                 &state,
                 Some(&session),

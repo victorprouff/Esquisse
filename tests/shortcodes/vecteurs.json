@@ -1,0 +1,222 @@
+{
+  "_comment": "Vecteurs de test des shortcodes, partagés par les tests Rust (tests/shortcodes.rs) et ceux de l'éditeur (editor/, étape 5.2). Les positions ne figurent pas (octets en Rust, unités UTF-16 en JavaScript) : chaque balise est désignée par son texte source exact.",
+  "shortcodes": [
+    { "id": "galerie", "kind": "gallery" },
+    { "id": "photo", "kind": "photo", "src": "src", "caption": "legende", "params": ["taille"] }
+  ],
+  "parse": [
+    {
+      "name": "les quatre shortcodes du carnet du Vexin",
+      "text": "Texte.\n\n{{< galerie \"DSCF131.jpeg, DSCF132.jpeg, DSCF133.jpeg\" >}}\n\n{{< photo \"DSCF135.jpeg\" >}}\n\n{{< photo src=\"DSCF134.jpeg\" taille=\"pleine\" legende=\"Retour à la voiture, au lever du soleil.\" >}}\n\n{{< photo src=\"DSCF135.jpeg\" legende=`Il a dit \"non\"` >}}\n",
+      "tags": [
+        { "source": "{{< galerie \"DSCF131.jpeg, DSCF132.jpeg, DSCF133.jpeg\" >}}", "name": "galerie", "params": [[null, "DSCF131.jpeg, DSCF132.jpeg, DSCF133.jpeg", "double"]] },
+        { "source": "{{< photo \"DSCF135.jpeg\" >}}", "name": "photo", "params": [[null, "DSCF135.jpeg", "double"]] },
+        { "source": "{{< photo src=\"DSCF134.jpeg\" taille=\"pleine\" legende=\"Retour à la voiture, au lever du soleil.\" >}}", "name": "photo", "params": [["src", "DSCF134.jpeg", "double"], ["taille", "pleine", "double"], ["legende", "Retour à la voiture, au lever du soleil.", "double"]] },
+        { "source": "{{< photo src=\"DSCF135.jpeg\" legende=`Il a dit \"non\"` >}}", "name": "photo", "params": [["src", "DSCF135.jpeg", "double"], ["legende", "Il a dit \"non\"", "raw"]] }
+      ]
+    },
+    {
+      "name": "guillemet échappé",
+      "text": "{{< photo src=\"a.jpg\" legende=\"Il dit \\\"oui\\\"\" >}}",
+      "tags": [
+        { "source": "{{< photo src=\"a.jpg\" legende=\"Il dit \\\"oui\\\"\" >}}", "name": "photo", "params": [["src", "a.jpg", "double"], ["legende", "Il dit \"oui\"", "double"]] }
+      ]
+    },
+    {
+      "name": "valeur sans guillemets et texte accentué avant",
+      "text": "Été, forêt : {{< photo src=été.jpg taille=large >}} fin",
+      "tags": [
+        { "source": "{{< photo src=été.jpg taille=large >}}", "name": "photo", "params": [["src", "été.jpg", "bare"], ["taille", "large", "bare"]] }
+      ]
+    },
+    {
+      "name": "shortcode dans un bloc de code : Hugo l'exécute aussi",
+      "text": "```\n{{< photo \"a.jpg\" >}}\n```\n",
+      "tags": [
+        { "source": "{{< photo \"a.jpg\" >}}", "name": "photo", "params": [[null, "a.jpg", "double"]] }
+      ]
+    },
+    {
+      "name": "commentaire de shortcode : du texte",
+      "text": "Pour insérer une photo : {{</* photo \"a.jpg\" */>}} ou {{%/* galerie */%}}.",
+      "tags": []
+    },
+    {
+      "name": "balise sur plusieurs lignes",
+      "text": "{{< photo\n  src=\"a.jpg\"\n  taille=\"large\"\n>}}",
+      "tags": [
+        { "source": "{{< photo\n  src=\"a.jpg\"\n  taille=\"large\"\n>}}", "name": "photo", "params": [["src", "a.jpg", "double"], ["taille", "large", "double"]] }
+      ]
+    },
+    {
+      "name": "balises appariées, fermante, auto-fermante, avec %",
+      "text": "{{< galerie >}}x{{< /galerie >}} {{< br />}} {{% photo \"a.jpg\" %}}",
+      "tags": [
+        { "source": "{{< galerie >}}", "name": "galerie", "paired": true, "params": [] },
+        { "source": "{{< /galerie >}}", "name": "galerie", "closing": true, "params": [] },
+        { "source": "{{< br />}}", "name": "br", "self_closing": true, "params": [] },
+        { "source": "{{% photo \"a.jpg\" %}}", "name": "photo", "params": [[null, "a.jpg", "double"]] }
+      ]
+    },
+    {
+      "name": "balise non terminée : du texte, la suivante est lue",
+      "text": "{{< photo \"a.jpg\" puis {{< photo \"b.jpg\" >}}",
+      "tags": [
+        { "source": "{{< photo \"b.jpg\" >}}", "name": "photo", "params": [[null, "b.jpg", "double"]] }
+      ]
+    },
+    {
+      "name": "accolade de trop avant la balise",
+      "text": "{{{< photo \"a.jpg\" >}}",
+      "tags": [
+        { "source": "{{< photo \"a.jpg\" >}}", "name": "photo", "params": [[null, "a.jpg", "double"]] }
+      ]
+    },
+    {
+      "name": "caractères hors du plan de base (emoji) avant et dans la balise",
+      "text": "🌄 {{< photo src=\"🌄.jpg\" legende=`Aube 🌅` >}} 🌄",
+      "tags": [
+        { "source": "{{< photo src=\"🌄.jpg\" legende=`Aube 🌅` >}}", "name": "photo", "params": [["src", "🌄.jpg", "double"], ["legende", "Aube 🌅", "raw"]] }
+      ]
+    },
+    {
+      "name": "accolades ordinaires",
+      "text": "Des {{ accolades }} et {{ .Params.x }} sans shortcode.",
+      "tags": []
+    }
+  ],
+  "blocks": [
+    {
+      "name": "formes de galerie et de photo",
+      "text": "{{< galerie >}}\n{{< galerie \"a.jpg, b.jpg\" >}}\n{{< galerie \"DSCF12*.jpeg\" >}}\n{{< galerie \"seule.jpg\" >}}\n{{< photo \"a.jpg\" >}}\n{{< photo src=\"a.jpg\" legende=\"L\" taille=\"large\" >}}\n{{< photo >}}",
+      "blocks": [
+        { "source": "{{< galerie >}}", "kind": "gallery", "files": [], "all": true },
+        { "source": "{{< galerie \"a.jpg, b.jpg\" >}}", "kind": "gallery", "files": ["a.jpg", "b.jpg"] },
+        { "source": "{{< galerie \"DSCF12*.jpeg\" >}}", "kind": "gallery", "files": [], "pattern": "DSCF12*.jpeg" },
+        { "source": "{{< galerie \"seule.jpg\" >}}", "kind": "gallery", "files": ["seule.jpg"] },
+        { "source": "{{< photo \"a.jpg\" >}}", "kind": "photo", "files": ["a.jpg"] },
+        { "source": "{{< photo src=\"a.jpg\" legende=\"L\" taille=\"large\" >}}", "kind": "photo", "files": ["a.jpg"], "caption": "L", "params": { "taille": "large" } },
+        { "source": "{{< photo >}}", "kind": "photo", "files": [] }
+      ]
+    },
+    {
+      "name": "ce qui reste du texte : non déclaré, apparié, fermant, mélangé",
+      "text": "{{< youtube abc >}} {{< galerie >}}x{{< /galerie >}} {{< photo \"a.jpg\" taille=\"large\" >}}",
+      "blocks": []
+    }
+  ],
+  "rewrite": [
+    {
+      "name": "rien ne change",
+      "text": "Avant {{< photo \"a.jpg\" >}} après",
+      "block": 0,
+      "values": { "files": ["a.jpg"] },
+      "expected": "Avant {{< photo \"a.jpg\" >}} après"
+    },
+    {
+      "name": "autre photo, forme positionnelle gardée",
+      "text": "{{< photo \"a.jpg\" >}}",
+      "block": 0,
+      "values": { "files": ["b.jpg"] },
+      "expected": "{{< photo \"b.jpg\" >}}"
+    },
+    {
+      "name": "légende ajoutée : le fichier devient nommé (Hugo ne mélange pas)",
+      "text": "Avant\n{{< photo \"a.jpg\" >}}\nAprès",
+      "block": 0,
+      "values": { "files": ["a.jpg"], "caption": "Belle lumière" },
+      "expected": "Avant\n{{< photo src=\"a.jpg\" legende=\"Belle lumière\" >}}\nAprès"
+    },
+    {
+      "name": "légende retirée",
+      "text": "{{< photo src=\"a.jpg\" legende=\"Belle\" >}}",
+      "block": 0,
+      "values": { "files": ["a.jpg"] },
+      "expected": "{{< photo src=\"a.jpg\" >}}"
+    },
+    {
+      "name": "légende modifiée : guillemets obliques gardés",
+      "text": "{{< photo src=\"DSCF135.jpeg\" legende=`Il a dit \"non\"` >}}",
+      "block": 0,
+      "values": { "files": ["DSCF135.jpeg"], "caption": "Il a dit \"oui\"" },
+      "expected": "{{< photo src=\"DSCF135.jpeg\" legende=`Il a dit \"oui\"` >}}"
+    },
+    {
+      "name": "guillemets dans une nouvelle valeur entre guillemets droits",
+      "text": "{{< photo src=\"a.jpg\" legende=\"x\" >}}",
+      "block": 0,
+      "values": { "files": ["a.jpg"], "caption": "Il dit \"oui\"" },
+      "expected": "{{< photo src=\"a.jpg\" legende=\"Il dit \\\"oui\\\"\" >}}"
+    },
+    {
+      "name": "galerie réordonnée",
+      "text": "{{< galerie \"a.jpg, b.jpg\" >}}",
+      "block": 0,
+      "values": { "files": ["b.jpg", "a.jpg"] },
+      "expected": "{{< galerie \"b.jpg, a.jpg\" >}}"
+    },
+    {
+      "name": "galerie « toutes les photos » devenue une liste",
+      "text": "{{< galerie >}}",
+      "block": 0,
+      "values": { "files": ["a.jpg"] },
+      "expected": "{{< galerie \"a.jpg\" >}}"
+    },
+    {
+      "name": "galerie vidée : toutes les photos",
+      "text": "{{< galerie \"a.jpg, b.jpg\" >}}",
+      "block": 0,
+      "values": { "files": [] },
+      "expected": "{{< galerie >}}"
+    },
+    {
+      "name": "galerie à motif : motif gardé quand la liste est vide",
+      "text": "{{< galerie \"DSCF12*.jpeg\" >}}",
+      "block": 0,
+      "values": { "files": [] },
+      "expected": "{{< galerie \"DSCF12*.jpeg\" >}}"
+    },
+    {
+      "name": "balise sur plusieurs lignes : seule la valeur change",
+      "text": "{{< photo\n  src=\"a.jpg\"\n  taille=\"large\"\n>}}",
+      "block": 0,
+      "values": { "files": ["a.jpg"], "params": { "taille": "pleine" } },
+      "expected": "{{< photo\n  src=\"a.jpg\"\n  taille=\"pleine\"\n>}}"
+    },
+    {
+      "name": "seul le deuxième bloc change",
+      "text": "x {{< photo \"a.jpg\" >}} y {{< photo \"b.jpg\" >}} z",
+      "block": 1,
+      "values": { "files": ["c.jpg"] },
+      "expected": "x {{< photo \"a.jpg\" >}} y {{< photo \"c.jpg\" >}} z"
+    },
+    {
+      "name": "valeur sans guillemets gardée telle quelle",
+      "text": "{{< photo src=a.jpg >}}",
+      "block": 0,
+      "values": { "files": ["b.jpg"] },
+      "expected": "{{< photo src=b.jpg >}}"
+    },
+    {
+      "name": "délimiteur % gardé",
+      "text": "{{% photo \"a.jpg\" %}}",
+      "block": 0,
+      "values": { "files": ["a.jpg"], "caption": "L" },
+      "expected": "{{% photo src=\"a.jpg\" legende=\"L\" %}}"
+    },
+    {
+      "name": "paramètre vidé : retiré",
+      "text": "{{< photo src=\"a.jpg\" taille=\"large\" >}}",
+      "block": 0,
+      "values": { "files": ["a.jpg"], "params": { "taille": "" } },
+      "expected": "{{< photo src=\"a.jpg\" >}}"
+    },
+    {
+      "name": "taille ajoutée à une photo sans paramètre",
+      "text": "{{< photo \"a.jpg\" >}}",
+      "block": 0,
+      "values": { "files": ["a.jpg"], "params": { "taille": "large" } },
+      "expected": "{{< photo src=\"a.jpg\" taille=\"large\" >}}"
+    }
+  ]
+}

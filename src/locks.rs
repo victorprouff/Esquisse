@@ -141,6 +141,11 @@ impl LockManager {
         self.map().remove(key);
     }
 
+    /// Holder of a lock, even expired, if any.
+    pub fn holder(&self, key: &str) -> Option<Holder> {
+        self.map().get(key).cloned()
+    }
+
     /// Active (non-expired) holder of a lock, if any.
     pub fn active_holder(&self, key: &str) -> Option<Holder> {
         let now = self.clock.now();

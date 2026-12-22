@@ -1,0 +1,8 @@
+target/
+editor/node_modules/
+tests/
+docs/
+.git
+.env
+.env.*
+.claude/

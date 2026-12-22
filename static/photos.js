@@ -48,6 +48,8 @@
   }
 
   function refresh() {
+    // The preview panel (preview.js) refreshes itself on this event.
+    document.dispatchEvent(new CustomEvent("esquisse:photos"));
     var cards = list.querySelectorAll(".photo-card");
     var count = section.querySelector("[data-photo-count]");
     if (count) count.textContent = String(cards.length);
@@ -153,6 +155,7 @@
       if (e.lengthComputable) job.bar.value = e.loaded / e.total;
     };
     function fail(message) {
+      if (job.done) { job.done(null); job.done = null; }
       job.bar.remove();
       job.status.textContent = message;
       job.status.className = "upload-error";
@@ -180,6 +183,7 @@
         proposeDate(data.taken);
         job.row.remove();
         refresh();
+        if (job.done) job.done(data.name);
       } else {
         fail(data && data.error ? data.error : "Envoi impossible (erreur " + xhr.status + ").");
       }
@@ -196,7 +200,10 @@
     xhr.send(body);
   }
 
+  /* Returns a promise of the names given to the photos (null for a photo
+     that did not arrive; « Réessayer » stays offered under the list). */
   function enqueue(files) {
+    var done = [];
     Array.prototype.forEach.call(files, function (file) {
       var row = document.createElement("li");
       var name = document.createElement("span");
@@ -209,10 +216,17 @@
       row.appendChild(bar);
       row.appendChild(status);
       progress.appendChild(row);
-      queue.push({ file: file, row: row, bar: bar, status: status });
+      var job = { file: file, row: row, bar: bar, status: status };
+      done.push(new Promise(function (resolve) { job.done = resolve; }));
+      queue.push(job);
     });
     pump();
+    return Promise.all(done);
   }
+
+  /* For the text editor (editor.js): photos sent from its « Photo » and
+     « Galerie » blocks take the same path, and join this list. */
+  window.EsquissePhotos = { upload: enqueue };
 
   if (input) {
     input.addEventListener("change", function () {
@@ -238,6 +252,15 @@
     }
   });
 
+  /* Whether a shortcode of the text names this file (rough check: the
+     server checks precisely when the script is not there). */
+  function citedInText(src) {
+    var text = document.getElementById("body");
+    if (!text) return false;
+    var tags = text.value.match(/\{\{[<%][\s\S]*?[>%]\}\}/g) || [];
+    return tags.some(function (t) { return t.indexOf(src) >= 0 && !/^\{\{[<%]\s*\/\*/.test(t); });
+  }
+
   /* ------------------------------------------------------------ Actions */
   list.addEventListener("click", function (e) {
     var b = e.target.closest("[data-photo-action]");
@@ -254,12 +277,17 @@
     } else if (action === "cover") {
       coverInput.value = src;
     } else if (action === "remove") {
+      if (citedInText(src) && !window.confirm("La photo « " + src
+          + " » est aussi placée dans le texte. Si vous la retirez, elle disparaîtra aussi "
+          + "de cet endroit de la page. La retirer quand même ?")) {
+        return;
+      }
       if (coverInput.value === src) coverInput.value = "";
       if (card.classList.contains("is-pending")) {
         // A pending photo also leaves the server's waiting area.
         var body = new URLSearchParams();
         body.append("csrf", csrf);
-        body.append("action", "ph-remove:" + src);
+        body.append("action", "ph-remove-anyway:" + src);
         fetch(editUrl, { method: "POST", body: body, credentials: "same-origin" });
       }
       card.remove();

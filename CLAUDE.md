@@ -6,11 +6,13 @@ Esquisse est un outil d'édition web, en Rust, pour publier texte et photos sur 
 
 - `docs/cadrage.md` : vision, principes, périmètre, sécurité, choix techniques. **Fait foi.**
 - `docs/contrat-theme.md` : spécification exacte du fichier `cms.toml` (contrat de thème).
-- `docs/plan-etape-3.md` : découpage détaillé et critères d'acceptation de l'étape 3 (photos), terminée et fusionnée dans `main` (sauf le HEIC, sous-étape 3.7, reporté).
+- `docs/plan-etape-6.md` : découpage détaillé, critères d'acceptation et décisions de l'étape 6 (finitions : historique et annulation, messages d'erreur, image Docker, documentation d'installation), **étape en cours**.
+- `docs/plan-etapes-4-5.md` : plan des étapes 4 et 5 (aperçu Hugo, éditeur de texte riche), terminées sur `dev/etapes-4-5` (fusion dans `main` à faire par Victor), pour référence.
+- `docs/plan-etape-3.md` : plan de l'étape 3 (photos), terminée et fusionnée dans `main` (sauf le HEIC, sous-étape 3.7, reporté), pour référence.
 - `docs/plan-etapes-1-2.md` : plan des étapes 1 et 2 (terminées, fusionnées dans `main`), pour référence.
 - `PROGRESS.md` : journal d'avancement, à tenir à jour (voir plus bas).
 
-En cas de contradiction : plan de l'étape en cours (`plan-etape-3.md`) > `contrat-theme.md` > `cadrage.md`. Signale toute contradiction dans `PROGRESS.md`.
+En cas de contradiction : plan de l'étape en cours (`plan-etape-6.md`) > `contrat-theme.md` > `cadrage.md`. Signale toute contradiction dans `PROGRESS.md`.
 
 ## Commandes
 
@@ -21,7 +23,16 @@ cargo test                          # tous les tests doivent passer avant chaque
 cargo run -- serve                  # lancer en local (voir .env.example)
 cargo run -- hash-password          # générer un hash pour CMS_USERS
 cargo run -- check                  # valider configuration et contrat de thème
+
+# Éditeur (dossier editor/, Node ≥ 20) : seulement si on modifie l'éditeur
+npm ci && npm run build             # reconstruit static/editor.js (versionné)
+npm test                            # tests JavaScript, avant tout commit qui touche editor/
+
+# Image Docker (étape 6) : besoin du réseau, jamais dans cargo test
+scripts/essai-image.sh              # construit l'image (Hugo 0.170.0) et l'essaie de bout en bout
 ```
+
+Compiler et tester Esquisse ne demande jamais Node : `static/editor.js` est versionné. Un test `cargo test` échoue si ce fichier n'est plus à jour par rapport aux sources de `editor/`.
 
 Hugo est attendu dans le `PATH` pour les tests qui en ont besoin ; si `hugo` est absent, ces tests sont ignorés proprement (message explicite), jamais en échec.
 
@@ -29,10 +40,10 @@ Hugo est attendu dans le `PATH` pour les tests qui en ont besoin ; si `hugo` est
 
 - **Langues** : code, identifiants et commentaires techniques en anglais ; **tout ce que voit l'utilisateur est en français** (interface, messages d'erreur, messages de commit générés par l'outil). Documentation et messages de commit du projet en français.
 - **Rust stable**, édition 2021 ou plus récente. Une seule crate `esquisse` (bibliothèque + binaire), modules par domaine :
-  `config`, `auth`, `contract`, `content` (lecture/écriture des entrées et du front matter), `repo` (Git), `locks`, `images` (traitement des photos, étape 3), `web` (routes axum + gabarits askama), `cli`.
+  `config`, `auth`, `contract`, `content` (lecture/écriture des entrées et du front matter), `repo` (Git), `locks`, `images` (traitement des photos, étape 3), `preview` (aperçu Hugo, étape 4), `web` (routes axum + gabarits askama), `cli`.
 - **Erreurs** : `thiserror` dans la bibliothèque, `anyhow` seulement dans `main`/`cli`. Pas de `unwrap()`/`expect()` hors tests et hors invariants prouvés (commentés).
 - **Dépendances** : préférer des crates répandues et maintenues ; justifier chaque ajout non prévu par le cadrage dans `PROGRESS.md`. Pas de dépendance C sauf `libheif`, réservée au HEIC (sous-étape 3.7, reportée à plus tard) et placée derrière la fonctionnalité Cargo `heic` : le projet doit toujours compiler et passer ses tests avec `--no-default-features`.
-- **Interface** : HTML rendu côté serveur (askama), un seul fichier CSS écrit à la main, conçu d'abord pour le téléphone. JavaScript minimal et facultatif : chaque page doit fonctionner avec de simples formulaires. Aucun CDN, aucune ressource tierce : tout est servi par le binaire (fichiers embarqués).
+- **Interface** : HTML rendu côté serveur (askama), un seul fichier CSS écrit à la main, conçu d'abord pour le téléphone. JavaScript minimal et facultatif : chaque page doit fonctionner avec de simples formulaires. **Seule exception, validée par Victor : l'éditeur de texte** (CodeMirror 6, construit dans `editor/`, embarqué en `static/editor.js`), avec repli sur la zone de texte simple sans JavaScript. Aucun CDN, aucune ressource tierce : tout est servi par le binaire (fichiers embarqués).
 - **Sous-chemin** : l'application est servie sous le chemin de `CMS_PUBLIC_URL` (ex. `/edition`). Toutes les routes et tous les liens en tiennent compte.
 
 ## Règles impératives
@@ -46,8 +57,8 @@ Hugo est attendu dans le `PATH` pour les tests qui en ont besoin ; si `hugo` est
 
 ## Git du projet Esquisse
 
-- Travaille sur la branche `dev/etape-3` (crée-la depuis `main` si elle n'existe pas).
-- Un commit par sous-étape terminée (tests verts, fmt, clippy), message en français : `Étape 3.2 : traitement d'une image`. Si un commit doit être corrigé, ajouter un commit de correction plutôt que réécrire l'historique.
+- Travaille sur la branche `dev/etape-6` (créée depuis `dev/etapes-4-5`, pas encore fusionnée dans `main`).
+- Un commit par sous-étape terminée (tests verts, fmt, clippy), message en français : `Étape 6.1 : historique`. Si un commit doit être corrigé, ajouter un commit de correction plutôt que réécrire l'historique.
 - **Ne jamais pousser** (`git push` est interdit) ; Victor relira, décidera de la fusion dans `main` et poussera lui-même.
 
 ## Journal `PROGRESS.md`

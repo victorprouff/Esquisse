@@ -4,6 +4,9 @@
 {% if let Some(msg) = flash %}
 <p class="notice notice-ok" role="status">{{ msg }}</p>
 {% endif %}
+{% if let Some(names) = missing %}
+<p class="notice notice-warn" role="alert">Attention : le texte cite des photos introuvables dans son dossier ({{ names }}). Elles n'apparaîtront pas sur le site : ajoutez-les, ou corrigez le texte.</p>
+{% endif %}
 
 {% for section in sections %}
 <section class="section" id="type-{{ section.id }}">
