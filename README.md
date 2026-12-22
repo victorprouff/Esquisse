@@ -11,7 +11,10 @@ Projet privé en cours de développement (destiné à devenir open source après
 | 1. Socle : configuration, connexion, clone du dépôt, contrat de thème, liste des contenus | fait | `main` |
 | 2. Édition des champs, écriture sans perte du front matter, publication (commit + push), création, suppression, verrou d'édition | fait | `main` |
 | 3. Photos : envoi, réduction, nettoyage des EXIF, vignettes, ordre, couverture, légendes, migration du thème « galerie » | fait (HEIC, photos d'iPhone : reporté) | `main` |
-| 4. Aperçu Hugo · 5. Texte riche · 6. Finitions et image Docker · 7. Test avec Michel | à faire | — |
+| 4. Aperçu Hugo : le vrai site compilé à côté du formulaire | fait | `dev/etapes-4-5` |
+| 5. Texte riche : éditeur à trois modes (Édition, Source, Aperçu), blocs Photo et Galerie | fait | `dev/etapes-4-5` |
+| 6. Finitions : historique et annulation, messages d'erreur clairs, image Docker, intégration continue, documentation d'installation (version 0.6.0) | fait | `dev/etape-6` |
+| 7. Test réel avec Michel | à faire | — |
 
 Le détail (décisions, points ouverts, commits) est dans [PROGRESS.md](PROGRESS.md).
 
@@ -144,13 +147,11 @@ Ajoute un deuxième compte dans `CMS_USERS` (une ligne par compte, ou séparés 
 
 - Cadrage (fait foi) : [docs/cadrage.md](docs/cadrage.md)
 - Contrat de thème (`cms.toml`) : [docs/contrat-theme.md](docs/contrat-theme.md)
-- Plan de l'étape en cours : [docs/plan-etape-3.md](docs/plan-etape-3.md) ; étapes 1 et 2 : [docs/plan-etapes-1-2.md](docs/plan-etapes-1-2.md)
+- Installation : [docs/installation.md](docs/installation.md)
+- Plans : [étape 6](docs/plan-etape-6.md), [étapes 4 et 5](docs/plan-etapes-4-5.md), [étape 3](docs/plan-etape-3.md), [étapes 1 et 2](docs/plan-etapes-1-2.md)
 - Avancement, décisions, points ouverts : [PROGRESS.md](PROGRESS.md)
 - Consignes de développement : [CLAUDE.md](CLAUDE.md)
 
-## Notes de déploiement
+## Installer
 
-À reprendre dans la documentation d'installation (étape 6).
-
-- **Proxy inverse obligatoire.** Esquisse est prévu pour tourner derrière un proxy inverse (Traefik, Caddy, nginx…) qui termine le HTTPS. Le freinage des tentatives de connexion par adresse IP utilise la **dernière** valeur de l'en-tête `X-Forwarded-For`, c'est-à-dire celle ajoutée par le proxy. Sans proxy devant lui, un client pourrait choisir cette valeur et contourner le freinage par IP (le freinage par identifiant reste actif). N'exposez donc pas le port d'Esquisse directement sur Internet, et configurez le proxy pour qu'il **ajoute** l'adresse du client à `X-Forwarded-For`.
-- **Fuseau horaire.** La date du jour proposée pour une nouvelle entrée et l'heure affichée dans « Michel modifie cette série depuis 14 h 32 » suivent l'heure locale du serveur. Dans un conteneur, définissez `TZ` (par exemple `TZ=Europe/Paris`), sinon l'heure sera celle de l'UTC.
+Image Docker `ghcr.io/victorprouff/esquisse`, à ajouter au compose du site : voir [docs/installation.md](docs/installation.md) (thème, clé de déploiement, comptes, variables, dépannage, sécurité) et l'exemple [deploy/compose.example.yml](deploy/compose.example.yml).

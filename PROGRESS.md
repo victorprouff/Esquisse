@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-12-22 (étape 6.3)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-12-22 (fin de l'étape 6)
 
 ## État des étapes
 
@@ -39,8 +39,8 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 6.2 Annuler la dernière publication | fait | 4c18528 |
 | 6.3 Messages d'erreur clairs | fait | e1951f6 |
 | 6.4 Image Docker | fait | 1d7665f |
-| 6.5 Intégration continue et publication de l'image | fait | (ce commit) |
-| 6.6 Documentation d'installation | à faire | |
+| 6.5 Intégration continue et publication de l'image | fait | 08bcf04 |
+| 6.6 Documentation d'installation | fait | (ce commit) |
 
 ## Décisions prises en autonomie
 
@@ -286,6 +286,16 @@ _(quoi, pourquoi, alternative écartée)_
 - **Publication de l'image** (6.5) : `.github/workflows/image.yml` sur une étiquette `v*` : vérifie que l'étiquette correspond à `Cargo.toml`, construit (amd64, cache GitHub) et pousse `ghcr.io/<propriétaire>/esquisse:<version>` et `:latest` avec les métadonnées OCI (titre, description, source et révision ajoutées par `metadata-action` ; pas de licence tant qu'elle n'est pas choisie). Jeton : le `GITHUB_TOKEN` du workflow (`packages: write`), rien à configurer.
 - **Version** (6.5) : **0.6.0** dans `Cargo.toml` ; `esquisse --version` et le pied de page de chaque page (« Esquisse 0.6.0 », champ `app_version`, distinct de l'empreinte des fichiers statiques qui sert au cache).
 - **À faire par Victor** (6.5) : pousser la branche (la CI se lance), puis après fusion l'étiquette `v0.6.0` (`git tag v0.6.0 && git push origin v0.6.0`) ; vérifier le premier lancement des deux workflows. Le dépôt étant privé, l'image le sera aussi : Dokploy aura besoin d'un jeton GitHub en lecture des paquets (`read:packages`), voir `docs/installation.md`.
+- **Documentation d'installation** (6.6) : `docs/installation.md`, une page pour la personne qui installe : prérequis, thème et `check --site` depuis l'image, clé de déploiement (et variante jeton HTTPS, `GIT_SSH_KNOWN_HOSTS`), comptes (`hash-password`, `secret`), service dans le compose de Dokploy, tableau de **toutes** les variables, premier démarrage et contenu du volume, mise à jour, dépannage (les messages de 6.3 avec cause et remède), sécurité (proxy obligatoire, `TZ`, rotation de `CMS_SECRET`, retrait d'un compte). Les notes de déploiement du README y sont reprises ; le README renvoie vers elle et son tableau d'avancement est à jour.
+- **Compose d'exemple** (6.6) : `deploy/compose.example.yml`. Écart avec le cadrage : comptes, clé de session et clé de déploiement passent par des **secrets en fichiers** (`CMS_USERS_FILE`, `CMS_SECRET_FILE`), pour ne pas avoir à échapper les `$` des hash Argon2id dans le compose ; routeur Traefik nommé `esquisse` au lieu de `site-cms`.
+- **Test** (6.6) : `tests/docs.rs` : les variables lues par `src/config.rs` (repérées dans le source) et celles du tableau sont exactement les mêmes, les variables secrètes y sont dites « secret » (forme `_FILE`) ; le compose d'exemple est un YAML valide et n'utilise que des noms connus.
+- **Critère de l'étape 6** : (1) couvert par `tests/web_undo.rs` (titre modifié puis annulé, fichier identique à l'octet près sur le distant, message et auteur de l'annulation, annuler l'annulation ; création annulée, dossier retiré) et `tests/web_history.rs` (publication et annulation dans l'historique) ; (2) `scripts/essai-image.sh` réussi ; (3) relecture de `installation.md` par Victor, idéalement en l'appliquant sur Dokploy : **à faire**.
+
+### Fin de l'étape 6 : résumé
+
+- **Ce qui marche** : historique, annulation de la dernière publication, messages d'erreur clairs avec numéro d'incident, saisie gardée après une session ou une page expirée, image Docker (Hugo 0.170.0, non root, santé), CI et publication de l'image sur étiquette, version 0.6.0, documentation d'installation.
+- **Tester à la main** : `scripts/essai-image.sh` (image complète) ; en local, publier puis ouvrir « Historique » et « Annuler cette publication » ; se déconnecter dans un autre onglet pendant une saisie puis enregistrer (page « Session expirée »).
+- **Reste à faire par Victor** : relire `docs/installation.md` en l'appliquant sur Dokploy (site photo, branche `esquisse` de photography-hugo à fusionner) ; pousser `dev/etape-6` (la CI se lance), fusionner, puis pousser l'étiquette `v0.6.0` (l'image est publiée) ; jeton `read:packages` dans Dokploy tant que le dépôt est privé. Ensuite l'étape 7 (test avec Michel).
 - Taille : `static/editor.js` fait 122 Ko compressés après 5.4 (voir le point à valider de 5.2).
 
 ## Points à valider par Victor
