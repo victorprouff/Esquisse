@@ -36,16 +36,22 @@ pub enum PreviewError {
     #[error("Un aperçu plus récent a été demandé entre-temps.")]
     Superseded,
     /// Hugo ran but could not build the site (its error lines).
-    #[error("Hugo n'a pas pu construire l'aperçu :\n{}", .0.join("\n"))]
+    #[error("Hugo n'a pas pu construire l'aperçu. Votre saisie n'est pas touchée. Détail technique :\n{}", .0.join("\n"))]
     Build(Vec<String>),
-    #[error("Hugo n'a pas terminé en {0} secondes : l'aperçu est abandonné.")]
+    #[error(
+        "L'aperçu a pris trop de temps (plus de {0} secondes) et a été abandonné. Votre saisie n'est pas touchée : réessayez, ou publiez sans aperçu."
+    )]
     Timeout(u64),
-    #[error("Hugo est introuvable (« {0} ») : installez-le ou réglez HUGO_BIN.")]
+    #[error(
+        "L'aperçu est indisponible : Hugo n'est pas installé sur le serveur (« {0} »). Votre saisie n'est pas touchée et vous pouvez publier sans aperçu. Prévenez la personne qui a installé Esquisse (HUGO_BIN)."
+    )]
     HugoMissing(String),
     /// The overlay could not be written (message given by the caller).
     #[error("{0}")]
     Prepare(String),
-    #[error("Préparation de l'aperçu impossible : {0}.")]
+    #[error(
+        "L'aperçu n'a pas pu être préparé sur le serveur (disque plein ?). Votre saisie n'est pas touchée : réessayez, ou publiez sans aperçu. Détail technique : {0}."
+    )]
     Io(String),
 }
 

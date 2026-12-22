@@ -161,8 +161,13 @@ fn default_value(field: &Field, today: &str) -> Option<crate::content::document:
 /// defaults), then `draft: true`.
 fn new_entry_text(ct: &ContentType, changes: &Changes, today: &str) -> Result<String, TxError> {
     use crate::content::document::YamlValue;
-    let invalid =
-        |e: crate::content::ContentError| TxError::Invalid(format!("Création impossible : {e}."));
+    let invalid = |e: crate::content::ContentError| {
+        TxError::Invalid(super::problem::content_failure(
+            &e,
+            "Création impossible",
+            "Rien n'a été publié.",
+        ))
+    };
     let mut doc = Document::parse("---\n---\n").map_err(invalid)?;
     for f in &ct.fields {
         let entered = changes
@@ -231,12 +236,21 @@ pub async fn submit_new(
                 !is_entry_name(&ct, s) || std::fs::symlink_metadata(folder.join(s)).is_ok()
             });
             let entry_dir = folder.join(&slug);
-            std::fs::create_dir(&entry_dir)
-                .map_err(|e| TxError::Invalid(format!("Création du dossier impossible : {e}.")))?;
+            std::fs::create_dir(&entry_dir).map_err(|e| {
+                TxError::Invalid(super::problem::failure(
+                    super::problem::classify_io(&e),
+                    &e,
+                    "Rien n'a été publié.",
+                ))
+            })?;
             let text = new_entry_text(&ct, &changes, &today)?;
             if let Err(e) = write_atomic(&entry_dir.join(ENTRY_FILE), &text) {
                 let _ = std::fs::remove_dir_all(&entry_dir);
-                return Err(TxError::Invalid(format!("Création impossible : {e}.")));
+                return Err(TxError::Invalid(super::problem::content_failure(
+                    &e,
+                    "Création impossible",
+                    "Rien n'a été publié.",
+                )));
             }
             created_slug = slug.clone();
             let shown = if title.is_empty() {
@@ -268,9 +282,7 @@ pub async fn submit_new(
                     tracing::error!(error = %err, "échec de la création");
                     (
                         StatusCode::BAD_GATEWAY,
-                        format!(
-                            "La création a échoué ({err}). Rien n'a été publié ; réessayez dans un instant."
-                        ),
+                        super::problem::repo_failure(err, "Rien n'a été publié."),
                     )
                 }
             };
@@ -448,15 +460,22 @@ pub async fn submit_delete(
             Redirect::to(&state.url("/?ok=deleted")).into_response()
         }
         Err(e) => {
-            if let TxError::Repo(err) = &e {
-                tracing::error!(error = %err, "échec de la suppression");
-            }
+            let (status, message) = match &e {
+                TxError::Repo(err) => (
+                    StatusCode::BAD_GATEWAY,
+                    super::problem::repo_failure(err, "Rien n'a été supprimé sur le site."),
+                ),
+                other => (
+                    StatusCode::CONFLICT,
+                    format!("{other} Rien n'a été supprimé sur le site."),
+                ),
+            };
             error_page(
                 &state,
                 Some(&session),
-                StatusCode::CONFLICT,
+                status,
                 "Suppression impossible",
-                &format!("{e} Rien n'a été supprimé sur le site."),
+                &message,
             )
         }
     }
@@ -557,8 +576,13 @@ pub async fn create_single(
                 )));
             }
             let text = new_single_text(&single.fields, &single.label, &today)?;
-            write_atomic(&path, &text)
-                .map_err(|e| TxError::Invalid(format!("Création impossible : {e}.")))?;
+            write_atomic(&path, &text).map_err(|e| {
+                TxError::Invalid(super::problem::content_failure(
+                    &e,
+                    "Création impossible",
+                    "Rien n'a été publié.",
+                ))
+            })?;
             Ok(Some(Prepared {
                 add: vec![rel.clone()],
                 remove: Vec::new(),
@@ -573,15 +597,22 @@ pub async fn create_single(
             Redirect::to(&state.url(&format!("/single/{}", single.id))).into_response()
         }
         Err(e) => {
-            if let TxError::Repo(err) = &e {
-                tracing::error!(error = %err, "échec de la création d'une page unique");
-            }
+            let (status, message) = match &e {
+                TxError::Repo(err) => (
+                    StatusCode::BAD_GATEWAY,
+                    super::problem::repo_failure(err, "Rien n'a été publié."),
+                ),
+                other => (
+                    StatusCode::CONFLICT,
+                    format!("{other} Rien n'a été publié."),
+                ),
+            };
             error_page(
                 &state,
                 Some(&session),
-                StatusCode::CONFLICT,
+                status,
                 "Création impossible",
-                &format!("{e} Rien n'a été publié."),
+                &message,
             )
         }
     }

@@ -3,5 +3,8 @@
 {% block content %}
 <h1>{{ title }}</h1>
 <p class="notice notice-error" role="alert">{{ message }}</p>
+{% if let Some(detail) = detail %}
+<details class="tech-detail"><summary>Détail technique</summary><pre>{{ detail }}</pre></details>
+{% endif %}
 <p><a class="button" href="{{ ctx.base }}/">Retour à la liste</a></p>
 {% endblock %}

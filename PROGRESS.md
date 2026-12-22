@@ -1,6 +1,6 @@
 # Avancement
 
-Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-12-20 (étape 6.4)
+Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à jour : 2026-12-22 (étape 6.3)
 
 ## État des étapes
 
@@ -37,8 +37,8 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 5.5 Mode Source et bascule | fait | c2a13e0 |
 | 6.1 Historique | fait | 97f35c4 |
 | 6.2 Annuler la dernière publication | fait | 4c18528 |
-| 6.3 Messages d'erreur clairs | à faire | |
-| 6.4 Image Docker | fait | (ce commit) |
+| 6.3 Messages d'erreur clairs | fait | (ce commit) |
+| 6.4 Image Docker | fait | 1d7665f |
 | 6.5 Intégration continue et publication de l'image | à faire | |
 | 6.6 Documentation d'installation | à faire | |
 
@@ -259,6 +259,29 @@ _(quoi, pourquoi, alternative écartée)_
 - **Clés d'hôte SSH** (6.4) : clés de GitHub récupérées sur `api.github.com/meta` (HTTPS), versionnées dans `docker/github_known_hosts` et copiées dans `/etc/ssh/ssh_known_hosts`. `GIT_SSH_KNOWN_HOSTS` (fichier, ou contenu si la valeur contient une espace, écrit dans `DATA_DIR/ssh_known_hosts`) : vérification stricte (`StrictHostKeyChecking=yes`). Sinon `accept-new` comme avant, avec un avertissement au démarrage. `GitAuth::SshKey` porte désormais le fichier.
 - **Script** `scripts/essai-image.sh` : construit l'image (ou `SANS_CONSTRUCTION=1`), vérifie la taille, lance le conteneur contre une copie du site de test et un dépôt nu, puis santé, uid 1000 (aucun processus root), connexion, création poussée, historique, annulation poussée, aucun secret dans le journal. Réussi 7 fois de suite. **Constat** : avec `set -o pipefail`, `git log | head -1` ou `curl | grep -q` échouent par intermittence (SIGPIPE) : le script n'en utilise plus.
 - **Tests** (6.4) : `tests/health.rs` (3 : adresses, serveur en marche sous son chemin, serveur arrêté), `GIT_SSH_KNOWN_HOSTS` (config), options SSH strictes (repo).
+- **Messages d'erreur** (6.3) : module `web::problem`. Chaque échec d'écriture est classé (dépôt injoignable, accès refusé, disque, autre) d'après la sortie de Git ou l'erreur système, et le message suit la règle « ce qui s'est passé · si le travail est en sécurité · quoi faire » avec un **numéro d'incident** de 6 caractères repris dans le journal avec la cause. La sortie brute de Git n'est **plus jamais montrée** (elle contenait parfois des chemins du serveur) : elle n'est que dans le journal. « Détail technique » replié seulement pour le contrat de thème invalide, utile à la personne qui gère le thème. Toute page 5xx reçoit un numéro d'incident ; une panique d'un gestionnaire donne la page 500 (couche `catch_panics`, le gestionnaire tourne dans sa propre tâche, nonce CSP transmis).
+- **Écart avec le plan** (6.3) : le plan proposait, pour un dépôt injoignable, « vos modifications sont enregistrées dans Esquisse mais pas encore en ligne ». Esquisse annule le commit local quand l'envoi échoue (transaction de l'étape 2 : rien de publié à moitié) ; le message dit donc la vérité : « Rien n'a été publié ; votre saisie est conservée ci-dessous. Réessayez dans quelques minutes. » Garder des commits locaux en attente aurait demandé une file d'envoi : écarté (plus complexe, et risque de divergence).
+- **Session ou page expirée** (6.3) : un formulaire envoyé après la fin de la session n'est plus perdu. La page « Session expirée » garde les champs (cachés) et montre le texte long à copier, propose de se reconnecter dans un nouvel onglet puis « Renvoyer ». Un jeton CSRF périmé donne « Page expirée » avec les champs et un jeton neuf : « Renvoyer » suffit. **Garde-fou** : ce renvoi n'est proposé que si la requête vient d'une page d'Esquisse (`Origin`, ou `Referer`, de `CMS_PUBLIC_URL`) ; sinon refus simple, sans rien recopier (sinon un site tiers pourrait faire valider un envoi forgé en un clic). Les envois de photos (multipart, jusqu'à 500 Mo) ne sont pas gardés.
+- **Divers** (6.3) : messages d'aperçu réécrits pour la personne qui écrit (Hugo absent, trop lent) ; formulaire de plus de 2 Mo expliqué ; « Victor Prouff modifie **la** série « X » » (article qui manquait en 6.2).
+- **Inventaire des messages** (6.3) :
+
+| Situation | Message (début) | Test |
+| --- | --- | --- |
+| Dépôt injoignable (réseau, panne, distant supprimé) | « Le dépôt du site est injoignable pour le moment… Rien n'a été publié ; votre saisie est conservée ci-dessous. Réessayez dans quelques minutes. Numéro d'incident » | `web_save::unreachable_remote…` |
+| Clé ou jeton refusé | « Esquisse n'a plus le droit d'écrire dans le dépôt du site… Prévenez la personne qui a installé Esquisse. » | `web_errors::refused_credentials…` |
+| Disque plein ou en lecture seule (enregistrement, création, photo en attente) | « Le serveur ne peut plus écrire sur son disque (plein, ou en lecture seule)… » | `web_errors::a_disk…` |
+| Autre échec Git | « Une erreur inattendue s'est produite… si cela recommence, prévenez… Numéro d'incident » | `problem::tests` |
+| Session expirée pendant la saisie | « Session expirée … Vos modifications ne sont pas perdues … Renvoyer » | `web_errors::an_expired_session…` |
+| Jeton CSRF périmé | « Page expirée … touchez « Renvoyer » » | `web_errors::a_stale_token…` |
+| Publication arrivée entre-temps | « Le site a été modifié ailleurs entre-temps… » (étape 2) | `web_save` |
+| Annulation dépassée | « Quelqu'un a publié entre-temps… » (6.2) | `web_undo` |
+| Hugo absent / trop lent / échec | « L'aperçu est indisponible : Hugo n'est pas installé… vous pouvez publier sans aperçu », « L'aperçu a pris trop de temps… », « Hugo n'a pas pu construire l'aperçu. Votre saisie n'est pas touchée. Détail technique : … » | `preview` |
+| Contrat de thème invalide | « Le thème du site a été modifié et Esquisse ne sait plus quoi y éditer… » + Détail technique replié + incident | `web_errors::error_pages…` |
+| Page inconnue (404) | « Page introuvable … Retour à la liste » | `web_errors::error_pages…` |
+| Formulaire trop gros (413) | « Le formulaire envoyé dépasse 2 Mo… raccourcissez le texte » | — |
+| Plantage (500) | « Erreur interne … Numéro d'incident » | `web_errors::error_pages…` |
+
+- **Tests** (6.3) : `tests/web_errors.rs` (5) + 2 tests unitaires de `problem` (classement de vraies sorties de Git, message sans cause ni chemin) ; `web_save` vérifie le nouveau message (pas de `fatal`, pas de chemin du serveur).
 - Taille : `static/editor.js` fait 122 Ko compressés après 5.4 (voir le point à valider de 5.2).
 
 ## Points à valider par Victor

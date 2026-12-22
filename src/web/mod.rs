@@ -13,6 +13,8 @@ mod login;
 mod pages;
 mod photos;
 mod preview;
+pub mod problem;
+mod resend;
 mod target;
 
 use std::net::SocketAddr;
@@ -308,6 +310,8 @@ struct ErrorPage {
     ctx: PageCtx,
     title: String,
     message: String,
+    /// Technical detail, folded under « Détail technique ».
+    detail: Option<String>,
 }
 
 /// An error page with a title and a message.
@@ -318,14 +322,58 @@ pub fn error_page(
     title: &str,
     message: &str,
 ) -> Response {
+    error_page_detail(state, session, status, title, message, None)
+}
+
+/// [`error_page`] with a technical detail, folded. A server error without an
+/// incident number gets one, logged with the page's message.
+pub fn error_page_detail(
+    state: &AppState,
+    session: Option<&Session>,
+    status: StatusCode,
+    title: &str,
+    message: &str,
+    detail: Option<String>,
+) -> Response {
+    let mut message = message.to_string();
+    if status.is_server_error() && !message.contains("Numéro d'incident") {
+        let incident = problem::incident_id();
+        tracing::error!(%incident, %status, %title, %message, "page d'erreur");
+        message = format!("{message} Numéro d'incident : {incident}.");
+    }
     render(
         status,
         &ErrorPage {
             ctx: PageCtx::new(state, session),
             title: title.to_string(),
-            message: message.to_string(),
+            message,
+            detail,
         },
     )
+}
+
+/// Turns a panic in a handler into the 500 page (in French, with an
+/// incident number) instead of a dropped connection.
+pub async fn catch_panics(State(state): State<AppState>, req: Request, next: Next) -> Response {
+    // The handler runs in its own task (so that a panic is caught there);
+    // it keeps the response's CSP nonce.
+    let nonce = CSP_NONCE.try_with(Clone::clone).unwrap_or_default();
+    match tokio::spawn(CSP_NONCE.scope(nonce, next.run(req))).await {
+        Ok(resp) => resp,
+        Err(e) => {
+            let incident = problem::incident_id();
+            tracing::error!(%incident, error = %e, "erreur interne (panique)");
+            error_page(
+                &state,
+                None,
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Erreur interne",
+                &format!(
+                    "Une erreur inattendue s'est produite. Si vous étiez en train d'enregistrer, revenez en arrière : votre saisie est peut-être encore dans la page précédente. Prévenez la personne qui a installé Esquisse. Numéro d'incident : {incident}."
+                ),
+            )
+        }
+    }
 }
 
 /// Reads a cookie from the request headers.
@@ -431,6 +479,7 @@ pub fn router(state: AppState) -> Router {
             .route("/", get(to_index));
     }
     app.fallback(not_found)
+        .layer(middleware::from_fn_with_state(state.clone(), catch_panics))
         .layer(middleware::from_fn(security_headers))
         .with_state(state)
 }
@@ -494,6 +543,13 @@ async fn security_headers(req: Request, next: Next) -> Response {
     resp
 }
 
+fn is_urlencoded(headers: &HeaderMap) -> bool {
+    headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("application/x-www-form-urlencoded"))
+}
+
 /// Requires a valid session; checks the CSRF token of every `POST`;
 /// renews the session cookie (sliding expiry).
 async fn require_session(State(state): State<AppState>, req: Request, next: Next) -> Response {
@@ -501,6 +557,16 @@ async fn require_session(State(state): State<AppState>, req: Request, next: Next
     let data =
         read_cookie(req.headers(), SESSION_COOKIE).and_then(|c| state.keys().verify(&c, now));
     let Some(data) = data else {
+        // A form sent after the session expired: keep what was typed.
+        if req.method() == Method::POST && is_urlencoded(req.headers()) {
+            let same_origin = resend::same_origin(&state, req.headers());
+            let action = req.uri().to_string();
+            if let Ok(bytes) = to_bytes(req.into_body(), MAX_FORM_BYTES).await {
+                if same_origin && resend::worth_keeping(&bytes) {
+                    return resend::session_expired(&state, &action, &bytes);
+                }
+            }
+        }
         return Redirect::to(&state.url("/login")).into_response();
     };
     let Some(user) = state.config().user(&data.user).cloned() else {
@@ -528,6 +594,9 @@ async fn require_session(State(state): State<AppState>, req: Request, next: Next
             .get("x-csrf-token")
             .and_then(|v| v.to_str().ok())
             .map(str::to_string);
+        let same_origin = resend::same_origin(&state, req.headers());
+        let action = req.uri().to_string();
+        let mut kept_form = None;
         let token = if content_type.starts_with("multipart/form-data") {
             // Photo uploads: the body may weigh hundreds of megabytes and is
             // streamed to the handler; the token comes from the header (JS)
@@ -547,11 +616,12 @@ async fn require_session(State(state): State<AppState>, req: Request, next: Next
                         Some(&session),
                         StatusCode::PAYLOAD_TOO_LARGE,
                         "Envoi trop volumineux",
-                        "Le formulaire envoyé est trop volumineux.",
+                        "Le formulaire envoyé dépasse 2 Mo : il n'a pas été pris en compte et rien n'a été publié. Revenez en arrière (votre saisie est encore dans la page précédente) et raccourcissez le texte, ou découpez-le en plusieurs publications.",
                     );
                 }
             };
             let token = if content_type.starts_with("application/x-www-form-urlencoded") {
+                kept_form = Some(bytes.clone());
                 form_value(&bytes, "csrf")
             } else {
                 header_token
@@ -561,6 +631,9 @@ async fn require_session(State(state): State<AppState>, req: Request, next: Next
         };
         if !token.is_some_and(|t| state.keys().check_csrf(&data.nonce, &t)) {
             tracing::warn!(user = %session.user.id, "requête POST refusée : jeton CSRF absent ou invalide");
+            if let Some(bytes) = kept_form.filter(|b| same_origin && resend::worth_keeping(b)) {
+                return resend::page_expired(&state, &session, &action, &bytes);
+            }
             return error_page(
                 &state,
                 Some(&session),

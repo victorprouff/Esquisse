@@ -266,7 +266,16 @@ async fn unreachable_remote_publishes_nothing_and_keeps_input() {
     let resp = submit(&mut app, path, &fields, "save").await;
     assert_eq!(resp.status, StatusCode::BAD_GATEWAY, "{}", resp.body);
     let body = html_unescape(&resp.body);
-    assert!(body.contains("L'enregistrement a échoué"));
+    // Step 6.3: what happened, that nothing is lost, what to do; no raw
+    // Git output, no server path.
+    assert!(
+        body.contains("Le dépôt du site est injoignable pour le moment"),
+        "{body}"
+    );
+    assert!(body.contains("Rien n'a été publié ; votre saisie est conservée ci-dessous."));
+    assert!(body.contains("Réessayez dans quelques minutes."));
+    assert!(body.contains("Numéro d'incident : "));
+    assert!(!body.contains("fatal") && !body.contains(app.site.tmp.path().to_str().unwrap()));
     assert!(body.contains("value=\"Saisie hors ligne\""));
     assert_eq!(git(&app.repo_dir(), &["rev-parse", "HEAD"]), head);
     assert!(git(&app.repo_dir(), &["status", "--porcelain"]).is_empty());

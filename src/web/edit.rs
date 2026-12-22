@@ -653,7 +653,11 @@ pub fn write_submission(
         .validate(&values, doc.line_ending())
         .map_err(|_| TxError::Invalid("Certains champs sont à corriger.".to_string()))?;
     let invalid = |e: crate::content::ContentError| {
-        TxError::Invalid(format!("Enregistrement impossible : {e}."))
+        TxError::Invalid(super::problem::content_failure(
+            &e,
+            "Enregistrement impossible",
+            "Rien n'a été publié ; votre saisie est conservée ci-dessous.",
+        ))
     };
     apply(&mut doc, &changes).map_err(invalid)?;
     let was_draft = doc.summary().draft;
@@ -842,8 +846,9 @@ async fn save(
                     tracing::error!(error = %err, target = %target.path(), "échec de l'enregistrement");
                     (
                         StatusCode::BAD_GATEWAY,
-                        format!(
-                            "L'enregistrement a échoué ({err}). Rien n'a été publié ; votre saisie est conservée ci-dessous. Réessayez dans un instant."
+                        super::problem::repo_failure(
+                            err,
+                            "Rien n'a été publié ; votre saisie est conservée ci-dessous.",
                         ),
                     )
                 }

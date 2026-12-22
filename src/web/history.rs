@@ -319,13 +319,21 @@ fn refusal(
         let key = history::lock_key(&e.owner);
         if let Some(holder) = state.locks().holder(&key) {
             if holder.user_id != session.user.id {
-                let label = entry_line(state, contract, e)
-                    .map(|l| l.label)
-                    .unwrap_or_else(|| "ce contenu".to_string());
+                let what = match &e.owner {
+                    Owner::Entry { type_id, slug } => contract.content_type(type_id).map(|ct| {
+                        let title = entry_info(state.repo().dir(), ct, slug)
+                            .map(|i| i.title)
+                            .unwrap_or_else(|| slug.clone());
+                        format!("{} « {title} »", fr::definite(&ct.label, fr::feminine(ct)))
+                    }),
+                    Owner::Single { id } => contract
+                        .single(id)
+                        .map(|single| format!("la page « {} »", single.label)),
+                }
+                .unwrap_or_else(|| "ce contenu".to_string());
                 return Some(format!(
-                    "{} modifie {} : attendez la fin de sa modification pour annuler.",
-                    holder.user_name,
-                    fr::lower_first(&label)
+                    "{} modifie {what} : attendez la fin de sa modification pour annuler.",
+                    holder.user_name
                 ));
             }
         }
@@ -562,9 +570,12 @@ pub async fn submit_undo(
                 Some(&session),
                 StatusCode::BAD_GATEWAY,
                 "Annulation impossible",
-                &format!(
-                    "L'annulation a échoué ({e}). Rien n'a été modifié sur le site ; réessayez dans un instant."
-                ),
+                &match &e {
+                    TxError::Repo(err) => {
+                        super::problem::repo_failure(err, "Rien n'a été modifié sur le site.")
+                    }
+                    other => format!("{other} Rien n'a été modifié sur le site."),
+                },
             )
         }
     }

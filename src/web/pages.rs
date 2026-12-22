@@ -8,7 +8,7 @@ use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 
-use super::{AppState, PageCtx, Session, error_page, fr, render};
+use super::{AppState, PageCtx, Session, fr, render};
 use crate::content::index::{date_key, list_entries, single_info};
 use crate::contract::{self, Contract};
 
@@ -91,14 +91,13 @@ pub fn load_contract(state: &AppState, session: &Session) -> Result<Contract, Bo
         .map(|l| l.contract)
         .map_err(|e| {
             tracing::error!(error = %e, "contrat de thème inutilisable");
-            Box::new(error_page(
+            Box::new(super::error_page_detail(
                 state,
                 Some(session),
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Contrat d'édition invalide",
-                &format!(
-                    "Le thème du site ne peut pas être édité pour le moment. Détail pour la personne qui gère le site : {e}"
-                ),
+                "Le thème du site a été modifié et Esquisse ne sait plus quoi y éditer (fichier cms.toml). Les contenus déjà publiés ne sont pas touchés et le site reste en ligne. Prévenez la personne qui gère le thème : le détail ci-dessous lui dira quoi corriger.",
+                Some(e.to_string()),
             ))
         })
 }

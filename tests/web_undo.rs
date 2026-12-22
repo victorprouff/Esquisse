@@ -245,7 +245,7 @@ async fn undo_is_refused_when_unsafe() {
     assert_eq!(page.status, StatusCode::CONFLICT);
     assert!(
         page.body.contains(
-            "Victor Prouff modifie série « Héron cendré » : attendez la fin de sa modification"
+            "Victor Prouff modifie la série « Héron cendré » : attendez la fin de sa modification"
         ),
         "{}",
         page.body

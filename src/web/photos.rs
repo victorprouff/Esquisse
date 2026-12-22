@@ -323,8 +323,11 @@ async fn process_and_store(
         })
         .map(|name| (name, taken))
         .map_err(|e| {
-            tracing::error!(error = %e, "écriture d'une photo en attente impossible");
-            "Enregistrement temporaire de la photo impossible (espace disque ?).".to_string()
+            super::problem::failure(
+                super::problem::classify_text(&e.to_string()),
+                &e,
+                "Les autres photos et votre texte ne sont pas touchés.",
+            )
         })
 }
 
