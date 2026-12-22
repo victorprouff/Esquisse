@@ -1,6 +1,6 @@
 [package]
 name = "esquisse"
-version = "0.1.0"
+version = "0.6.0"
 edition = "2024"
 description = "Outil d'édition web pour publier texte et photos sur un site Hugo"
 license = "UNLICENSED"

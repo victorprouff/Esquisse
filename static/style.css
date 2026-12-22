@@ -107,6 +107,7 @@ h2 { font-size: 1.25rem; margin: 0; }
 .history-entries { margin: 0.35rem 0 0; padding-left: 1.2rem; font-size: 0.95rem; }
 .tech-detail { margin: 0 0 1rem; font-size: 0.9rem; }
 .tech-detail pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--line); padding: 0.6rem; border-radius: 6px; }
+.footer { max-width: 96rem; margin: 2rem auto 1rem; padding: 0 1rem; color: var(--muted); font-size: 0.85rem; }
 .history-undo { margin: 0.5rem 0 0; }
 .undo-effects { padding-left: 1.2rem; }
 .undo-effects li + li { margin-top: 0.3rem; }

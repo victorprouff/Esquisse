@@ -37,9 +37,9 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 5.5 Mode Source et bascule | fait | c2a13e0 |
 | 6.1 Historique | fait | 97f35c4 |
 | 6.2 Annuler la dernière publication | fait | 4c18528 |
-| 6.3 Messages d'erreur clairs | fait | (ce commit) |
+| 6.3 Messages d'erreur clairs | fait | e1951f6 |
 | 6.4 Image Docker | fait | 1d7665f |
-| 6.5 Intégration continue et publication de l'image | à faire | |
+| 6.5 Intégration continue et publication de l'image | fait | (ce commit) |
 | 6.6 Documentation d'installation | à faire | |
 
 ## Décisions prises en autonomie
@@ -282,6 +282,10 @@ _(quoi, pourquoi, alternative écartée)_
 | Plantage (500) | « Erreur interne … Numéro d'incident » | `web_errors::error_pages…` |
 
 - **Tests** (6.3) : `tests/web_errors.rs` (5) + 2 tests unitaires de `problem` (classement de vraies sorties de Git, message sans cause ni chemin) ; `web_save` vérifie le nouveau message (pas de `fatal`, pas de chemin du serveur).
+- **Intégration continue** (6.5) : `.github/workflows/ci.yml` à chaque push et pull request : `cargo fmt --check`, clippy, `cargo test` avec **Hugo extended 0.170.0** installé (somme de contrôle vérifiée, comme l'image), `--no-default-features`, et `npm ci && npm test` dans `editor/` (Node 22). Le test de fraîcheur de `static/editor.js` tourne dans `cargo test`.
+- **Publication de l'image** (6.5) : `.github/workflows/image.yml` sur une étiquette `v*` : vérifie que l'étiquette correspond à `Cargo.toml`, construit (amd64, cache GitHub) et pousse `ghcr.io/<propriétaire>/esquisse:<version>` et `:latest` avec les métadonnées OCI (titre, description, source et révision ajoutées par `metadata-action` ; pas de licence tant qu'elle n'est pas choisie). Jeton : le `GITHUB_TOKEN` du workflow (`packages: write`), rien à configurer.
+- **Version** (6.5) : **0.6.0** dans `Cargo.toml` ; `esquisse --version` et le pied de page de chaque page (« Esquisse 0.6.0 », champ `app_version`, distinct de l'empreinte des fichiers statiques qui sert au cache).
+- **À faire par Victor** (6.5) : pousser la branche (la CI se lance), puis après fusion l'étiquette `v0.6.0` (`git tag v0.6.0 && git push origin v0.6.0`) ; vérifier le premier lancement des deux workflows. Le dépôt étant privé, l'image le sera aussi : Dokploy aura besoin d'un jeton GitHub en lecture des paquets (`read:packages`), voir `docs/installation.md`.
 - Taille : `static/editor.js` fait 122 Ko compressés après 5.4 (voir le point à valider de 5.2).
 
 ## Points à valider par Victor

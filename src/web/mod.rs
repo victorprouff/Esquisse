@@ -274,6 +274,8 @@ pub struct PageCtx {
     pub user_name: Option<String>,
     pub csrf: String,
     pub version: &'static str,
+    /// Esquisse's version (`Cargo.toml`), shown in the footer.
+    pub app_version: &'static str,
     /// This response's style nonce (see [`security_headers`]): the editor
     /// gives it to the `<style>` element CodeMirror adds.
     pub csp_nonce: String,
@@ -288,6 +290,7 @@ impl PageCtx {
             user_name: session.map(|s| s.user.name.clone()),
             csrf: session.map(|s| s.csrf.clone()).unwrap_or_default(),
             version: assets::version(),
+            app_version: env!("CARGO_PKG_VERSION"),
             csp_nonce: CSP_NONCE.try_with(Clone::clone).unwrap_or_default(),
         }
     }

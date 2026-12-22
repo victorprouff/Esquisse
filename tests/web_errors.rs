@@ -170,6 +170,11 @@ async fn error_pages_are_in_french_in_the_layout() {
     let resp = app.get("/edition/nulle-part").await;
     assert_eq!(resp.status, StatusCode::NOT_FOUND);
     assert!(resp.body.contains("Page introuvable") && resp.body.contains("Retour à la liste"));
+    // Every page tells which version runs (step 6.5).
+    assert!(
+        resp.body
+            .contains(&format!("Esquisse {}</footer>", env!("CARGO_PKG_VERSION")))
+    );
 
     // A broken theme contract: explained, detail folded, incident number.
     std::fs::write(
