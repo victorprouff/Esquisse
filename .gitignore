@@ -7,3 +7,4 @@
 tests/fixtures/**/public/
 tests/fixtures/**/resources/
 tests/fixtures/**/.hugo_build.lock
+todo.md
