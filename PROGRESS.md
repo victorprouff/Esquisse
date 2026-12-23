@@ -41,7 +41,8 @@ Journal tenu par l'agent de développement (voir `CLAUDE.md`). Dernière mise à
 | 6.4 Image Docker | fait | 1d7665f |
 | 6.5 Intégration continue et publication de l'image | fait | 08bcf04 |
 | 6.6 Documentation d'installation | fait | 8352317 |
-| Correctif : galeries écrites entre deux balises | fait | (ce commit) |
+| Correctif : galeries écrites entre deux balises | fait | db65478 |
+| Formulaire d'édition allégé | fait | (ce commit) |
 
 ## Décisions prises en autonomie
 
@@ -300,6 +301,8 @@ _(quoi, pourquoi, alternative écartée)_
 - Taille : `static/editor.js` fait 122 Ko compressés après 5.4 (voir le point à valider de 5.2).
 
 - **Galeries écrites entre deux balises** (correctif, 23 décembre 2026) : les anciens articles de photography-hugo (`{{< gallery >}}`, une photo par ligne, `{{< /gallery >}}`) restaient en code dans l'éditeur, car les balises appariées étaient toujours du texte (5.1). Deux clés facultatives du contrat : `inner = true` (liste entre les balises) et `insert = false` (pas de second bouton « Galerie »). La description après `|` est gardée. Leurs photos comptent maintenant comme « placées dans le texte » (confirmation avant retrait, avertissement si le fichier manque). Écarté : convertir les anciens articles en `galerie` (réécrit du contenu, perd les descriptions). **À faire dans photography-hugo** : déclarer `gallery` dans `cms.toml`.
+
+- **Formulaire d'édition allégé** (demande de Victor, 23 décembre 2026) : titre et date sur une ligne (l'un sous l'autre sur un téléphone) ; les listes passent après le résumé, quel que soit l'ordre du contrat (règle ajoutée à `contrat-theme.md`). Mots-clés en étiquettes (`static/fields.js`, facultatif : sans JavaScript, la zone « une valeur par ligne » reste) : vert = ajouté, gris barré = supprimé, jusqu'à l'enregistrement. Entrée, virgule ou sortie du champ ajoute le mot ; croix au survol, toujours visible au doigt. Le `#` n'est qu'affiché, et seulement pour le champ `tags` ; les autres listes ont les mêmes étiquettes sans `#`, et la virgule n'y sépare rien. L'aide « Un mot-clé par ligne. » est masquée avec les étiquettes. Écarté : `static/editor.js` (chargé seulement quand il y a un texte).
 
 ## Points à valider par Victor
 

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ heading }}{% endblock %}
-{% block scripts %}<script src="{{ ctx.base }}/static/photos.js?v={{ ctx.version }}" defer></script>
+{% block scripts %}<script src="{{ ctx.base }}/static/fields.js?v={{ ctx.version }}" defer></script>
+<script src="{{ ctx.base }}/static/photos.js?v={{ ctx.version }}" defer></script>
 {% if !readonly %}<script src="{{ ctx.base }}/static/preview.js?v={{ ctx.version }}" defer></script>{% endif %}
 {% if has_body && !readonly %}<script src="{{ ctx.base }}/static/editor.js?v={{ ctx.version }}" defer></script>{% endif %}{% endblock %}
 {% block content %}

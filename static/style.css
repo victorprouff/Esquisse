@@ -239,6 +239,55 @@ textarea.body-text { min-height: 16rem; font-family: ui-monospace, "SF Mono", Me
 .checkbox input { width: 1.5rem; height: 1.5rem; margin: 0; }
 input:disabled, textarea:disabled, select:disabled { opacity: 0.75; }
 
+/* Titre et date sur une ligne ; l'un sous l'autre si la place manque. */
+.field-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1.1rem 0.75rem; }
+.field-row .field { flex: 1 1 16rem; min-width: 0; }
+.field-row .field-date { flex: 0 0 11rem; }
+
+/* Mots-clés en étiquettes (static/fields.js) */
+.tags { display: grid; gap: 0.5rem; }
+.tags-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.tag:has(.tag-remove) { padding-right: 0; }
+.tag.is-added { background: var(--ok-bg); border-color: var(--ok-text); color: var(--ok-text); }
+button.tag.is-removed {
+  border-style: dashed;
+  background: transparent;
+  color: var(--muted);
+  text-decoration: line-through;
+  cursor: pointer;
+}
+button.tag.is-removed:hover { border-style: solid; color: var(--text); text-decoration: none; }
+.tag-remove {
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+}
+/* La croix n'apparaît qu'au survol ; toujours visible au doigt. */
+@media (hover: hover) {
+  .tag-remove { opacity: 0; min-width: 1.75rem; }
+  .tag:hover .tag-remove, .tag-remove:focus-visible { opacity: 1; }
+}
+.tag:focus-visible, .tag-remove:focus-visible { outline: 3px solid var(--accent); outline-offset: -2px; border-radius: 999px; }
+
 .login-form { max-width: 24rem; }
 
 /* Barre d'actions : fixée en bas, à portée de pouce, sur téléphone. */

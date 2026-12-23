@@ -1,6 +1,7 @@
 {# Form fields of an entry; expects `fields`, `body_value`, `has_body`, `readonly`. #}
 {% for f in fields %}
-<div class="field{% if f.error.is_some() %} has-error{% endif %}">
+{% if f.row_start %}<div class="field-row">{% endif %}
+<div class="field{% if f.row_end %} field-date{% endif %}{% if f.error.is_some() %} has-error{% endif %}">
   {% if f.kind == "bool" %}
   <label class="checkbox" for="{{ f.html_id }}">
     <input type="checkbox" id="{{ f.html_id }}" name="{{ f.name }}" value="on"{% if f.checked %} checked{% endif %}{% if readonly %} disabled{% endif %}>
@@ -14,7 +15,8 @@
   <textarea id="{{ f.html_id }}" name="{{ f.name }}" rows="3"{% if f.required %} required{% endif %}{% if readonly %} readonly{% endif %}>
 {{ f.value }}</textarea>
   {% else if f.kind == "list" %}
-  <textarea id="{{ f.html_id }}" name="{{ f.name }}" rows="3"{% if f.required %} required{% endif %}{% if readonly %} readonly{% endif %}>
+  {# fields.js shows it as labels. #}
+  <textarea id="{{ f.html_id }}" name="{{ f.name }}" rows="3" data-saved="{{ f.saved }}"{% if f.required %} required{% endif %}{% if readonly %} readonly{% endif %}>
 {{ f.value }}</textarea>
   {% else if f.kind == "date" %}
   <input type="date" id="{{ f.html_id }}" name="{{ f.name }}" value="{{ f.value }}"{% if f.required %} required{% endif %}{% if readonly %} readonly{% endif %}>
@@ -35,6 +37,7 @@
   {% if let Some(hint) = f.hint %}<p class="hint">{{ hint }}</p>{% endif %}
   {% if let Some(error) = f.error %}<p class="field-error" role="alert">{{ error }}</p>{% endif %}
 </div>
+{% if f.row_end %}</div>{% endif %}
 {% endfor %}
 {% if has_body %}
 <div class="field">

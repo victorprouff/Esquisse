@@ -32,6 +32,11 @@ const ASSETS: &[Asset] = &[
         bytes: include_bytes!("../../static/photos.js"),
     },
     Asset {
+        name: "fields.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../static/fields.js"),
+    },
+    Asset {
         name: "preview.js",
         mime: "text/javascript; charset=utf-8",
         bytes: include_bytes!("../../static/preview.js"),

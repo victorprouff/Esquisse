@@ -80,7 +80,9 @@ Le fichier d'une page unique (`file`) peut ne pas exister encore ; son **dossier
 | `number` | champ numérique | entier |
 | `bool` | case à cocher | `true` / `false` |
 | `choice` | liste déroulante | chaîne (la `value`) |
-| `list` | une valeur par ligne | liste de chaînes |
+| `list` | étiquettes (une valeur par ligne sans JavaScript) | liste de chaînes |
+
+**Ordre à l'écran** : celui du contrat, à deux exceptions près. Le champ `date` partage la ligne du champ `title`, et les listes (`list`) passent après le dernier `textarea` qui les suit (le résumé avant les mots-clés). Dans une aide de liste, une première phrase du type « Un mot-clé par ligne. » est masquée quand les étiquettes sont affichées.
 
 Champ facultatif laissé vide : la clé est **retirée** du front matter si elle n'existait pas, **conservée vide** jamais. Si elle existait, elle est retirée (l'utilisateur a vidé le champ).
 

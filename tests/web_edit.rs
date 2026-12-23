@@ -21,7 +21,9 @@ async fn form_is_generated_from_the_contract() {
     assert!(body.contains("Ex. : Vexin, Val-d'Oise"), "aide affichée");
     // List: one item per line.
     assert!(
-        body.contains("name=\"f.tags\" rows=\"3\">\nrenards\naffût</textarea>"),
+        body.contains(
+            "name=\"f.tags\" rows=\"3\" data-saved=\"renards\naffût\">\nrenards\naffût</textarea>"
+        ),
         "{body}"
     );
     // Nested key.
@@ -148,4 +150,45 @@ async fn readonly_complex_values() {
         "{body}"
     );
     assert!(!body.contains("name=\"f.tags\""));
+}
+
+/// The title and the date share a line; the summary comes before the
+/// keywords, whatever the contract's order; the list carries its saved
+/// value for the labels (static/fields.js).
+#[tokio::test]
+async fn compact_form() {
+    let mut app = TestApp::new().await;
+    // A contract with the keywords and the date in other places.
+    let path = app.repo_dir().join("themes/galerie/cms.toml");
+    let contract = std::fs::read_to_string(&path).unwrap();
+    let table = |id: &str| {
+        let at = contract.find(&format!("  id = \"{id}\"\n")).unwrap();
+        let start = contract[..at].rfind("  [[types.fields]]").unwrap();
+        let end = start + contract[start..].find("\n\n").unwrap() + 2;
+        contract[start..end].to_string()
+    };
+    let (title, date, tags) = (table("title"), table("date"), table("tags"));
+    let moved = contract
+        .replacen(&date, "", 1)
+        .replacen(&tags, "", 1)
+        .replacen(&title, &format!("{tags}{title}"), 1)
+        .replacen(
+            &table("description"),
+            &format!("{}{date}", table("description")),
+            1,
+        );
+    std::fs::write(&path, moved).unwrap();
+    app.login().await;
+    let page = app.get("/edition/edit/serie/renards-a-l-aube").await;
+    let body = &page.body;
+    let at = |s: &str| body.find(s).unwrap_or_else(|| panic!("{s} : {body}"));
+    assert!(at("class=\"field-row\"") < at("id=\"f-title\""));
+    assert!(at("id=\"f-title\"") < at("id=\"f-date\""));
+    assert!(at("id=\"f-date\"") < at("id=\"f-location\""));
+    assert!(at("id=\"f-description\"") < at("id=\"f-tags\""));
+    assert_eq!(body.matches("class=\"field-row\"").count(), 1);
+    assert!(body.contains("name=\"f.tags\" rows=\"3\" data-saved=\""));
+    assert!(body.contains("/edition/static/fields.js?v="));
+    let script = app.get("/edition/static/fields.js").await;
+    assert_eq!(script.status, StatusCode::OK);
 }
