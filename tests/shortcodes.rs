@@ -41,6 +41,8 @@ fn decls(v: &Value) -> Vec<ShortcodeDecl> {
                 _ => ShortcodeKind::Gallery,
             },
             src: d.get("src").map(s),
+            inner: d.get("inner").and_then(Value::as_bool).unwrap_or(false),
+            insert: true,
             caption: d.get("caption").map(s),
             params: strings(d.get("params"))
                 .into_iter()
@@ -113,7 +115,7 @@ fn block_vectors() {
         let name = case["name"].as_str().unwrap();
         let text = s(&case["text"]);
         let tags = parse(&text);
-        let got = blocks(&tags, &decls);
+        let got = blocks(&text, &tags, &decls);
         let want = case["blocks"].as_array().unwrap();
         assert_eq!(got.len(), want.len(), "{name} : {got:?}");
         for (b, w) in got.iter().zip(want) {
@@ -153,7 +155,7 @@ fn rewrite_vectors() {
         let name = case["name"].as_str().unwrap();
         let text = s(&case["text"]);
         let tags = parse(&text);
-        let all = blocks(&tags, &decls);
+        let all = blocks(&text, &tags, &decls);
         let block = &all[case["block"].as_u64().unwrap() as usize];
         let tag = &tags[block.tag];
         let decl = decls.iter().find(|d| d.id == tag.name).unwrap();
@@ -170,7 +172,7 @@ fn rewrite_vectors() {
         let out = rewrite(&text, tag, decl, &values);
         assert_eq!(out, s(&case["expected"]), "{name}");
         // What was written reads back as what was asked.
-        let again = blocks(&parse(&out), &decls);
+        let again = blocks(&out, &parse(&out), &decls);
         let b = &again[case["block"].as_u64().unwrap() as usize];
         if block.pattern.is_none() || !values.files.is_empty() {
             assert_eq!(b.files, values.files, "{name} : relecture");
@@ -198,7 +200,7 @@ fn every_text_of_the_site_is_kept() {
         };
         let body = doc.body().to_string();
         let tags = parse(&body);
-        for b in blocks(&tags, &contract.shortcodes) {
+        for b in blocks(&body, &tags, &contract.shortcodes) {
             seen += 1;
             let tag = &tags[b.tag];
             let decl = contract.shortcode(&tag.name).unwrap();

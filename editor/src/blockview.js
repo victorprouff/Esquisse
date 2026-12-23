@@ -26,7 +26,7 @@ export const catalogField = StateField.define({
 /** Range a block covers: its whole lines, or its tag inside a paragraph. */
 export function blockRange(state, found) {
   const span = wholeLines(state, found.tag);
-  if (!span) return { from: found.tag.start, to: found.tag.end, block: false };
+  if (!span) return { from: found.tag.start, to: found.tag.outerEnd, block: false };
   return { from: state.doc.line(span.s + 1).from, to: state.doc.line(span.e + 1).to, block: true };
 }
 

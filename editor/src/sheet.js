@@ -69,6 +69,8 @@ export function openSheet(view, decl, found = null) {
   };
 
   let status = "";
+  // A photo, or a gallery whose list is between its tags, needs a file.
+  const incomplete = () => (isPhoto || decl.inner) && !values.files.length;
 
   function render() {
     form.replaceChildren();
@@ -90,7 +92,9 @@ export function openSheet(view, decl, found = null) {
     if (!isPhoto) {
       body.append(el("h3", null, "Photos de la galerie, dans l'ordre"));
       if (!values.files.length) {
-        body.append(el("p", "hint", block?.pattern
+        body.append(el("p", "hint", decl.inner
+          ? "Aucune photo choisie : ajoutez-en au moins une."
+          : block?.pattern
           ? "Aucune photo choisie : le motif est gardé."
           : "Aucune photo choisie : la galerie montrera toutes les photos de la série, dans leur ordre."));
       }
@@ -129,7 +133,7 @@ export function openSheet(view, decl, found = null) {
       input.addEventListener("input", () => {
         values.files = input.value.split(",").map((s) => s.trim()).filter(Boolean);
         if (isPhoto) values.files = values.files.slice(0, 1);
-        validate.disabled = isPhoto && !values.files.length;
+        validate.disabled = incomplete();
       });
       body.append(input);
     } else {
@@ -212,7 +216,7 @@ export function openSheet(view, decl, found = null) {
 
     const foot = el("div", "sheet-foot");
     const validate = button(found ? "Valider" : "Insérer", "button button-primary", apply);
-    validate.disabled = isPhoto && !values.files.length;
+    validate.disabled = incomplete();
     foot.append(button("Annuler", "button", close), validate);
     form.append(foot);
   }
@@ -243,7 +247,7 @@ export function openSheet(view, decl, found = null) {
 export function slashMenu(decls) {
   let menu = null;
   let index = 0;
-  const choices = decls.filter((d) => d.kind === "photo" || d.kind === "gallery");
+  const choices = decls.filter((d) => (d.kind === "photo" || d.kind === "gallery") && d.insert !== false);
 
   const closeMenu = () => {
     menu?.el.remove();
