@@ -15,6 +15,7 @@ const decls = vectors.shortcodes.map((d) => ({
   label: d.id,
   kind: d.kind,
   src: d.src ?? null,
+  inner: d.inner ?? false,
   caption: d.caption ?? null,
   params: (d.params ?? []).map((id) => ({ id, label: id, options: [] })),
 }));
@@ -44,7 +45,7 @@ for (const c of vectors.parse) {
 for (const c of vectors.blocks) {
   test(`blocs : ${c.name}`, () => {
     const tags = parse(c.text);
-    const got = blocks(tags, decls);
+    const got = blocks(c.text, tags, decls);
     assert.equal(got.length, c.blocks.length, JSON.stringify(got));
     got.forEach((b, i) => {
       const w = c.blocks[i];
@@ -62,7 +63,7 @@ for (const c of vectors.blocks) {
 for (const c of vectors.rewrite) {
   test(`réécriture : ${c.name}`, () => {
     const tags = parse(c.text);
-    const block = blocks(tags, decls)[c.block];
+    const block = blocks(c.text, tags, decls)[c.block];
     const tag = tags[block.tag];
     const decl = decls.find((d) => d.id === tag.name);
     const values = {
@@ -72,7 +73,7 @@ for (const c of vectors.rewrite) {
     };
     const out = rewrite(c.text, tag, decl, values);
     assert.equal(out, c.expected);
-    const again = blocks(parse(out), decls)[c.block];
+    const again = blocks(out, parse(out), decls)[c.block];
     if (block.pattern === null || values.files.length) assert.deepEqual(again.files, values.files);
     assert.equal(again.caption ?? "", values.caption);
   });
@@ -83,7 +84,7 @@ test("tous les textes du site de test sont rendus à l'identique", () => {
   for (const file of markdownFiles(new URL("tests/fixtures/site-photo/content/", root))) {
     const text = readFileSync(file, "utf8");
     const tags = parse(text);
-    for (const b of blocks(tags, decls)) {
+    for (const b of blocks(text, tags, decls)) {
       seen++;
       const tag = tags[b.tag];
       const decl = decls.find((d) => d.id === tag.name);

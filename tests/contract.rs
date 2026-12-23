@@ -207,6 +207,37 @@ fn shortcodes_minimal_declaration() {
     assert!(loaded.warnings[0].contains("sans « kind », ce shortcode reste affiché en texte"));
 }
 
+/// A gallery whose list is between two tags (`inner`), kept out of the
+/// insert buttons (`insert = false`).
+#[test]
+fn shortcode_with_its_list_between_the_tags() {
+    let (_tmp, site) = site_copy();
+    let head =
+        "version = 1\n[[singles]]\nid = \"a\"\nlabel = \"A\"\nfile = \"content/_index.md\"\n";
+    let parse = |keys: &str| {
+        let text = format!("{head}[[shortcodes]]\nid = \"gallery\"\nlabel = \"Galerie\"\n{keys}");
+        contract::parse(&text, &site, Path::new("cms.toml"))
+    };
+    // `src` is not needed for other parameters: the list is not one.
+    let params = "[[shortcodes.params]]\nid = \"rows\"\nlabel = \"Rangées\"\n";
+    let c = parse(&format!(
+        "kind = \"gallery\"\ninner = true\ninsert = false\n{params}"
+    ))
+    .unwrap()
+    .contract;
+    assert!(c.shortcodes[0].inner && !c.shortcodes[0].insert);
+    let c = parse("kind = \"gallery\"\n").unwrap().contract;
+    assert!(!c.shortcodes[0].inner && c.shortcodes[0].insert);
+
+    let photo = format!(
+        "{:?}",
+        parse("kind = \"photo\"\ninner = true\n").unwrap_err()
+    );
+    assert!(photo.contains("« inner » n'a de sens que"), "{photo}");
+    let both = parse("kind = \"gallery\"\ninner = true\nsrc = \"src\"\n").unwrap_err();
+    assert!(format!("{both:?}").contains("s'excluent"), "{both:?}");
+}
+
 #[test]
 fn gender_is_optional_and_parsed() {
     let (_tmp, site) = site_copy();

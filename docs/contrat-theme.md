@@ -114,15 +114,24 @@ caption = "legende"         # facultatif, photo seulement : paramètre nommé de
 id = "galerie"
 label = "Galerie"
 kind = "gallery"
+
+[[shortcodes]]              # galerie dont la liste est entre deux balises
+id = "gallery"              # {{< gallery >}} … {{< /gallery >}}
+label = "Galerie"
+kind = "gallery"
+inner = true                # facultatif, galerie seulement (défaut : false) ; exclut « src »
+insert = false              # facultatif (défaut : true) : false = blocs existants affichés, mais pas de bouton pour en insérer
 ```
 
 **Fichiers** : le fichier d'une photo, ou la liste d'une galerie, est lu dans le paramètre nommé `src`, sinon dans le **premier paramètre positionnel**. Une galerie lit sa liste ainsi : vide ou absente = toutes les photos publiées (le thème décide lesquelles) ; avec des virgules = liste de fichiers, dans l'ordre (`"a.jpg, b.jpg"`) ; avec `*`, `?` ou `[` = motif, affiché mais non modifiable visuellement ; sinon un seul fichier.
 
+**Liste entre les balises** (`inner = true`) : un fichier par ligne, avec une description facultative après `|` (`a.jpg | Un héron`). Modifier la liste garde la ligne entière des photos conservées, donc leur description ; les lignes vides disparaissent. La liste ne peut pas être vidée depuis la fiche. Reste du texte : une galerie `inner` sans balise fermante, sans fichier entre ses balises, avec un paramètre positionnel, ou qui contient un autre shortcode.
+
 **Réécriture** : modifier un bloc ne réécrit **que** le texte de sa balise, et dans la balise seulement les paramètres qui changent ; leur style d'écriture (`"…"`, `` `…` ``, sans guillemets, balise sur plusieurs lignes, délimiteur `%`) est conservé quand c'est possible. Hugo interdit de mélanger paramètres nommés et positionnels : dès qu'une légende ou un paramètre est ajouté, le fichier passe en paramètre nommé `src` (d'où la règle de validation ci-dessous).
 
-**Ce qui reste du texte** : balises de shortcodes non déclarés, balises appariées (`{{< x >}}…{{< /x >}}`), fermantes, balises qui mélangent déjà paramètres nommés et positionnels, commentaires `{{</* … */>}}`. Comme Hugo, Esquisse lit les shortcodes **partout** dans le texte, blocs de code compris.
+**Ce qui reste du texte** : balises de shortcodes non déclarés, balises appariées (`{{< x >}}…{{< /x >}}`) sauf galeries `inner`, fermantes, balises qui mélangent déjà paramètres nommés et positionnels, commentaires `{{</* … */>}}`. Comme Hugo, Esquisse lit les shortcodes **partout** dans le texte, blocs de code compris.
 
-**Validation** : une table sans `kind` (forme des étapes 1 à 4, alors ignorée) reste acceptée avec un avertissement, et son shortcode reste du texte. Dès que `kind` est présent : `id` (lettres sans accent, chiffres, `_`, `-`, `/`) et `label` obligatoires ; un `id` déclaré deux fois, une clé inconnue, `caption` sur une galerie, un paramètre en double, `options` vide sont des erreurs ; `src` est **obligatoire** dès qu'il y a `caption` ou des `params`.
+**Validation** : une table sans `kind` (forme des étapes 1 à 4, alors ignorée) reste acceptée avec un avertissement, et son shortcode reste du texte. Dès que `kind` est présent : `id` (lettres sans accent, chiffres, `_`, `-`, `/`) et `label` obligatoires ; un `id` déclaré deux fois, une clé inconnue, `caption` sur une galerie, un paramètre en double, `options` vide sont des erreurs ; `src` est **obligatoire** dès qu'il y a `caption` ou des `params`, sauf avec `inner` ; `inner` sur une photo ou avec `src` est une erreur.
 
 ## Front matter : formats
 

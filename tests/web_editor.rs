@@ -104,6 +104,8 @@ async fn the_page_gives_the_editor_its_blocks() {
     assert_eq!(photo["params"][0]["options"][2]["label"], "Bord à bord");
     assert_eq!(decls[0]["kind"], "gallery");
     assert!(decls[0]["src"].is_null());
+    assert_eq!(decls[0]["inner"], false);
+    assert_eq!(decls[0]["insert"], true);
 }
 
 /// Step 5.4: a photo sent from a block's sheet (same route as the photo

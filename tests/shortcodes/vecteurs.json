@@ -2,7 +2,8 @@
   "_comment": "Vecteurs de test des shortcodes, partagés par les tests Rust (tests/shortcodes.rs) et ceux de l'éditeur (editor/, étape 5.2). Les positions ne figurent pas (octets en Rust, unités UTF-16 en JavaScript) : chaque balise est désignée par son texte source exact.",
   "shortcodes": [
     { "id": "galerie", "kind": "gallery" },
-    { "id": "photo", "kind": "photo", "src": "src", "caption": "legende", "params": ["taille"] }
+    { "id": "photo", "kind": "photo", "src": "src", "caption": "legende", "params": ["taille"] },
+    { "id": "gallery", "kind": "gallery", "inner": true, "params": ["rows"] }
   ],
   "parse": [
     {
@@ -103,7 +104,10 @@
       "name": "ce qui reste du texte : non déclaré, apparié, fermant, mélangé",
       "text": "{{< youtube abc >}} {{< galerie >}}x{{< /galerie >}} {{< photo \"a.jpg\" taille=\"large\" >}}",
       "blocks": []
-    }
+    },
+    { "name": "liste entre les balises", "text": "Un.\n\n{{< gallery rows=\"3\" >}}\na.jpg\nb.jpg | Un héron | au vol\nc.jpg\n{{< /gallery >}}\n\nDeux.", "blocks": [{"source": "{{< gallery rows=\"3\" >}}", "kind": "gallery", "files": ["a.jpg", "b.jpg", "c.jpg"], "params": {"rows": "3"}}] },
+    { "name": "liste entre les balises, fins de ligne CRLF", "text": "{{< gallery >}}\r\na.jpg\r\n\r\nb.jpg\r\n{{< /gallery >}}", "blocks": [{"source": "{{< gallery >}}", "kind": "gallery", "files": ["a.jpg", "b.jpg"]}] },
+    { "name": "liste entre les balises : ce qui reste du texte", "text": "{{< gallery match=\"serie/*\" >}}{{< /gallery >}} {{< gallery >}} {{< gallery \"x\" >}}\na.jpg\n{{< /gallery >}} {{< gallery >}}\n{{< photo_x >}}\n{{< /gallery >}}", "blocks": [] }
   ],
   "rewrite": [
     {
@@ -217,6 +221,10 @@
       "block": 0,
       "values": { "files": ["a.jpg"], "params": { "taille": "large" } },
       "expected": "{{< photo src=\"a.jpg\" taille=\"large\" >}}"
-    }
+    },
+    { "name": "liste entre les balises : rien ne change", "text": "x\n\n{{< gallery rows=\"3\" >}}\na.jpg\nb.jpg | Un héron | au vol\nc.jpg\n{{< /gallery >}}\n", "block": 0, "values": {"files": ["a.jpg", "b.jpg", "c.jpg"], "params": {"rows": "3"}}, "expected": "x\n\n{{< gallery rows=\"3\" >}}\na.jpg\nb.jpg | Un héron | au vol\nc.jpg\n{{< /gallery >}}\n" },
+    { "name": "liste entre les balises : ordre, retrait et ajout, description gardée", "text": "x\n\n{{< gallery rows=\"3\" >}}\na.jpg\nb.jpg | Un héron | au vol\nc.jpg\n{{< /gallery >}}\n\ny", "block": 0, "values": {"files": ["c.jpg", "b.jpg", "d.jpg"], "params": {"rows": "3"}}, "expected": "x\n\n{{< gallery rows=\"3\" >}}\nc.jpg\nb.jpg | Un héron | au vol\nd.jpg\n{{< /gallery >}}\n\ny" },
+    { "name": "liste entre les balises : seul le paramètre change", "text": "{{< gallery rows=\"3\" >}}\na.jpg\nb.jpg | Un héron | au vol\nc.jpg\n{{< /gallery >}}", "block": 0, "values": {"files": ["a.jpg", "b.jpg", "c.jpg"], "params": {"rows": "1,2"}}, "expected": "{{< gallery rows=\"1,2\" >}}\na.jpg\nb.jpg | Un héron | au vol\nc.jpg\n{{< /gallery >}}" },
+    { "name": "liste entre les balises : CRLF gardé", "text": "{{< gallery >}}\r\na.jpg\r\nb.jpg\r\n{{< /gallery >}}\r\n", "block": 0, "values": {"files": ["b.jpg", "a.jpg"]}, "expected": "{{< gallery >}}\r\nb.jpg\r\na.jpg\r\n{{< /gallery >}}\r\n" }
   ]
 }

@@ -67,6 +67,8 @@ pub struct Tag {
     /// An opening tag that a later closing tag of the same name matches
     /// (`{{< x >}}…{{< /x >}}`).
     pub paired: bool,
+    /// Byte range of the text between a paired tag and its closing tag.
+    pub inner: Option<(usize, usize)>,
 }
 
 impl Tag {
@@ -180,6 +182,7 @@ fn lex_tag(text: &str, start: usize, delim: Delim) -> Option<Tag> {
                 self_closing: false,
                 params,
                 paired: false,
+                inner: None,
             });
         }
         if text[i..].starts_with(&self_end) {
@@ -192,6 +195,7 @@ fn lex_tag(text: &str, start: usize, delim: Delim) -> Option<Tag> {
                 self_closing: true,
                 params,
                 paired: false,
+                inner: None,
             });
         }
         // A new tag starting inside this one: this one is broken.
@@ -283,6 +287,7 @@ fn pair(tags: &mut [Tag]) {
                 continue;
             } else if depth == 0 {
                 tags[open].paired = true;
+                tags[open].inner = Some((tags[open].end, tags[close].start));
                 break;
             } else {
                 depth -= 1;
@@ -311,16 +316,69 @@ pub struct Block {
 }
 
 /// The blocks of a text: tags of declared shortcodes that the editor can
-/// show and rewrite. Closing, paired and mixed tags stay text.
-pub fn blocks(tags: &[Tag], decls: &[ShortcodeDecl]) -> Vec<Block> {
+/// show and rewrite (`tags`: [`parse`]'s result for `text`). Closing and
+/// mixed tags stay text; paired ones too, unless the declaration says the
+/// list of photos is between the tags (`inner`).
+pub fn blocks(text: &str, tags: &[Tag], decls: &[ShortcodeDecl]) -> Vec<Block> {
     tags.iter()
         .enumerate()
-        .filter(|(_, t)| !t.closing && !t.paired && !t.mixed())
+        .filter(|(_, t)| !t.closing && !t.mixed())
         .filter_map(|(i, t)| {
             let decl = decls.iter().find(|d| d.id == t.name)?;
-            Some(block_of(i, t, decl))
+            if !decl.inner {
+                return (!t.paired).then(|| block_of(i, t, decl));
+            }
+            // Without a plain list (nothing, or another shortcode between
+            // the tags), what it shows is unknown: text.
+            let (start, end) = t.inner?;
+            let inner = &text[start..end];
+            let files: Vec<String> = inner_lines(inner).map(|(src, _)| src.to_string()).collect();
+            if files.is_empty() || inner.contains("{{") || t.positional(0).is_some() {
+                return None;
+            }
+            Some(Block {
+                files,
+                all: false,
+                ..block_of(i, t, decl)
+            })
         })
         .collect()
+}
+
+/// Photos listed between two tags, one per line, `file | description`:
+/// the file and its whole line.
+fn inner_lines(inner: &str) -> impl Iterator<Item = (&str, &str)> {
+    inner.lines().filter_map(|line| {
+        let src = line.split('|').next().unwrap_or_default().trim();
+        (!src.is_empty()).then_some((src, line))
+    })
+}
+
+/// The text between two tags for a new list: a photo already there keeps
+/// its line (and its description). Unchanged if the list is the same, or
+/// if the new one is empty.
+fn render_inner(inner: &str, files: &[String]) -> String {
+    let mut old: Vec<(&str, &str)> = inner_lines(inner).collect();
+    if files.is_empty() || old.iter().map(|(src, _)| *src).eq(files.iter()) {
+        return inner.to_string();
+    }
+    let eol = if inner.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut out = String::from(eol);
+    for f in files {
+        let line = match old.iter().position(|(src, _)| src == f) {
+            Some(k) => old.remove(k).1,
+            None => f,
+        };
+        out.push_str(line);
+        out.push_str(eol);
+    }
+    // Spaces before the closing tag.
+    if let Some((_, last)) = inner.rsplit_once('\n') {
+        if last.trim().is_empty() {
+            out.push_str(last);
+        }
+    }
+    out
 }
 
 fn block_of(index: usize, tag: &Tag, decl: &ShortcodeDecl) -> Block {
@@ -382,7 +440,7 @@ fn split_list(s: &str) -> Vec<String> {
 /// without duplicates.
 pub fn cited_files(text: &str, decls: &[ShortcodeDecl]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    for b in blocks(&parse(text), decls) {
+    for b in blocks(text, &parse(text), decls) {
         for f in b.files {
             if !out.contains(&f) {
                 out.push(f);
@@ -407,8 +465,9 @@ pub struct BlockValues {
 }
 
 /// Rewrites one block of `text`: only the tag's own source changes, and
-/// within it only the parameters whose value changes. Returns the text
-/// unchanged if nothing differs.
+/// within it only the parameters whose value changes; with `inner`, also
+/// the list between the tags. Returns the text unchanged if nothing
+/// differs.
 pub fn rewrite(text: &str, tag: &Tag, decl: &ShortcodeDecl, values: &BlockValues) -> String {
     let file_value = match decl.kind {
         ShortcodeKind::Photo => values.files.first().cloned().unwrap_or_default(),
@@ -466,13 +525,21 @@ pub fn rewrite(text: &str, tag: &Tag, decl: &ShortcodeDecl, values: &BlockValues
         None if !value.is_empty() => appended.push(render_param(key, value, Quote::Double)),
         None => {}
     };
-    set(file_key.as_deref(), &file_value, file_param.as_ref());
+    if !decl.inner {
+        set(file_key.as_deref(), &file_value, file_param.as_ref());
+    }
     for (k, v) in &named {
         set(Some(k), v, tag.named(k));
     }
     if !appended.is_empty() {
         let at = insertion_point(text, tag);
         edits.push((at, at, format!(" {}", appended.join(" "))));
+    }
+    if let (true, Some((start, end))) = (decl.inner, tag.inner) {
+        let inner = render_inner(&text[start..end], &values.files);
+        if inner != text[start..end] {
+            edits.push((start, end, inner));
+        }
     }
     if edits.is_empty() {
         return text.to_string();

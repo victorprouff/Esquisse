@@ -173,3 +173,18 @@ test("motifs de fichiers", () => {
   assert.ok(globToRegExp("[ab].jpg").test("b.jpg"));
   assert.ok(!globToRegExp("a.jpg").test("axjpg"), "le point est littéral");
 });
+
+test("galerie écrite entre deux balises : un seul bloc, déplacé et supprimé en entier", () => {
+  const inner = [{ id: "gallery", label: "Galerie", kind: "gallery", src: null, inner: true, caption: null, params: [] }];
+  const gallery = "{{< gallery >}}\na.jpg\nb.jpg\n{{< /gallery >}}";
+  assert.equal(newBlockText(inner[0], { files: ["a.jpg", "b.jpg"] }), gallery);
+  const s = state(`Un.\n\n${gallery}\n\nDeux.`);
+  const all = blocksOf(s, inner);
+  assert.equal(all.length, 1);
+  assert.deepEqual(all[0].block.files, ["a.jpg", "b.jpg"]);
+  assert.equal(text(apply(s, moveBlock(s, all[0], -1))), `${gallery}\n\nUn.\n\nDeux.`);
+  assert.equal(text(apply(s, moveBlock(s, all[0], 1))), `Un.\n\nDeux.\n\n${gallery}`);
+  assert.equal(text(apply(s, deleteBlock(s, all[0]))), "Un.\n\nDeux.");
+  const inline = state(`Voir ${gallery} ici.`);
+  assert.equal(text(apply(inline, deleteBlock(inline, blocksOf(inline, inner)[0]))), "Voir  ici.");
+});

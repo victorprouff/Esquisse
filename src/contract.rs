@@ -70,6 +70,11 @@ pub struct ShortcodeDecl {
     /// (gallery, `"a.jpg, b.jpg"`); the first positional parameter is
     /// always accepted too.
     pub src: Option<String>,
+    /// Gallery whose list is between two tags, one file per line
+    /// (`{{< gallery >}}…{{< /gallery >}}`), instead of a parameter.
+    pub inner: bool,
+    /// Offered to insert a new block; `false` = existing blocks only.
+    pub insert: bool,
     /// Named parameter holding the caption (photo only).
     pub caption: Option<String>,
     /// Other parameters shown in the block's sheet.
@@ -376,7 +381,9 @@ const TYPE_KEYS: &[&str] = &[
     "fields",
 ];
 const SINGLE_KEYS: &[&str] = &["id", "label", "file", "body", "fields"];
-const SHORTCODE_KEYS: &[&str] = &["id", "label", "kind", "src", "caption", "params"];
+const SHORTCODE_KEYS: &[&str] = &[
+    "id", "label", "kind", "src", "inner", "insert", "caption", "params",
+];
 const SHORTCODE_PARAM_KEYS: &[&str] = &["id", "label", "options"];
 const FIELD_KEYS: &[&str] = &[
     "id",
@@ -564,6 +571,18 @@ impl Validator<'_> {
             }
         };
         let src = self.string(t, "src", place, false);
+        let inner = self.boolean(t, "inner", place, false);
+        let insert = self.boolean(t, "insert", place, true);
+        if inner && kind == Some(ShortcodeKind::Photo) {
+            self.err(format!(
+                "{place} : « inner » n'a de sens que pour kind = \"gallery\""
+            ));
+        }
+        if inner && src.is_some() {
+            self.err(format!(
+                "{place} : « src » et « inner » s'excluent (la liste des photos est soit dans un paramètre, soit entre les balises)"
+            ));
+        }
         let caption = self.string(t, "caption", place, false);
         if caption.is_some() && kind == Some(ShortcodeKind::Gallery) {
             self.err(format!(
@@ -610,7 +629,7 @@ impl Validator<'_> {
         }
         // Hugo forbids mixing positional and named parameters: a block with
         // a caption or options must be able to name its file(s).
-        if src.is_none() && (caption.is_some() || !params.is_empty()) {
+        if src.is_none() && !inner && (caption.is_some() || !params.is_empty()) {
             self.err(format!(
                 "{place} : « src » est obligatoire quand le shortcode a d'autres paramètres (Hugo ne mélange pas paramètres nommés et positionnels)"
             ));
@@ -620,6 +639,8 @@ impl Validator<'_> {
             label: label?,
             kind: kind?,
             src,
+            inner,
+            insert,
             caption,
             params,
         })

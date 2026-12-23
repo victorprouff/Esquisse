@@ -78,7 +78,7 @@ export function mount(textarea, { onSave, decls = [], mode = "edit", onMode, pre
   const loadCatalog = () => view.dispatch({ effects: setCatalog.of(readCatalog()) });
   loadCatalog();
   document.addEventListener("esquisse:photos", loadCatalog);
-  const inserts = decls.map((d) => ({
+  const inserts = decls.filter((d) => d.insert !== false).map((d) => ({
     id: `block-${d.kind}`,
     label: d.label,
     title: `Insérer : ${d.label} (ou « / » en début de ligne vide)`,

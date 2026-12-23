@@ -13,7 +13,9 @@ const NAME_CHAR = /[\p{Alphabetic}\p{N}_\-/.]/u;
 /**
  * Every shortcode tag of a text, in order.
  * Tag: { start, end, name, delim: "<" | "%", closing, selfClosing,
- *        params: [{ name: string|null, value, quote, start, end }], paired }
+ *        params: [{ name: string|null, value, quote, start, end }], paired,
+ *        inner: [start, end] | null (text up to the closing tag, if paired),
+ *        outerEnd (end of the closing tag, or of the tag itself) }
  * quote: "double" | "raw" | "bare".
  */
 export function parse(text) {
@@ -77,7 +79,7 @@ function lexTag(text, start, delim) {
   if (!name) return null;
   const params = [];
   const tag = (end, selfClosing) => ({
-    start, end, name, delim, closing, selfClosing, params, paired: false,
+    start, end, name, delim, closing, selfClosing, params, paired: false, inner: null, outerEnd: end,
   });
   for (;;) {
     i = skipSpaces(text, i);
@@ -148,6 +150,8 @@ function pair(tags) {
       else if (t.paired) continue;
       else if (depth === 0) {
         t.paired = true;
+        t.inner = [t.end, tags[close].start];
+        t.outerEnd = tags[close].end;
         break;
       } else depth--;
     }
@@ -170,19 +174,56 @@ export function mixed(tag) {
 // ------------------------------------------------------------------ blocks
 
 /**
- * The blocks of a text: tags of declared shortcodes the editor shows and
- * rewrites. Declaration: { id, label, kind: "photo" | "gallery", src,
- * caption, params: [{ id, label, options }] } (from the theme contract).
+ * The blocks of a text (`tags`: its parse()): tags of declared shortcodes
+ * the editor shows and rewrites. Declaration: { id, label,
+ * kind: "photo" | "gallery", src, inner, insert, caption,
+ * params: [{ id, label, options }] } (from the theme contract).
  * Block: { tag (index), kind, files, pattern, all, caption, params: [[id, value]] }.
  */
-export function blocks(tags, decls) {
+export function blocks(text, tags, decls) {
   const out = [];
   tags.forEach((t, i) => {
-    if (t.closing || t.paired || mixed(t)) return;
+    if (t.closing || mixed(t)) return;
     const decl = decls.find((d) => d.id === t.name);
-    if (decl) out.push(blockOf(i, t, decl));
+    if (!decl) return;
+    if (!decl.inner) {
+      if (!t.paired) out.push(blockOf(i, t, decl));
+      return;
+    }
+    // Without a plain list (nothing, or another shortcode between the
+    // tags), what it shows is unknown: text.
+    if (!t.inner) return;
+    const inner = text.slice(...t.inner);
+    const files = innerLines(inner).map(([src]) => src);
+    if (!files.length || inner.includes("{{") || positional(t, 0)) return;
+    out.push({ ...blockOf(i, t, decl), files, all: false });
   });
   return out;
+}
+
+// Photos listed between two tags, one per line, `file | description`:
+// [file, whole line].
+function innerLines(inner) {
+  return inner
+    .split(/\r?\n/)
+    .map((line) => [line.split("|")[0].trim(), line])
+    .filter(([src]) => src);
+}
+
+// The text between two tags for a new list: a photo already there keeps its
+// line (and its description). Unchanged if the list is the same, or if the
+// new one is empty.
+function renderInner(inner, files) {
+  const old = innerLines(inner);
+  if (!files.length || (old.length === files.length && old.every(([src], i) => src === files[i]))) return inner;
+  const eol = inner.includes("\r\n") ? "\r\n" : "\n";
+  const lines = files.map((f) => {
+    const k = old.findIndex(([src]) => src === f);
+    return k < 0 ? f : old.splice(k, 1)[0][1];
+  });
+  // Spaces before the closing tag.
+  const last = inner.includes("\n") ? inner.slice(inner.lastIndexOf("\n") + 1) : "";
+  return eol + lines.map((l) => l + eol).join("") + (last.trim() ? "" : last);
 }
 
 function blockOf(index, tag, decl) {
@@ -219,7 +260,7 @@ function blockOf(index, tag, decl) {
 // without duplicates.
 export function citedFiles(text, decls) {
   const out = [];
-  for (const b of blocks(parse(text), decls)) {
+  for (const b of blocks(text, parse(text), decls)) {
     for (const f of b.files) if (!out.includes(f)) out.push(f);
   }
   return out;
@@ -229,8 +270,8 @@ export function citedFiles(text, decls) {
 
 /**
  * Rewrites one block of `text`: only the tag's own source changes, and
- * within it only the parameters whose value changes. Returns the text
- * unchanged if nothing differs.
+ * within it only the parameters whose value changes; with `inner`, also
+ * the list between the tags. Returns the text unchanged if nothing differs.
  * values: { files: [string], caption: string, params: { id: value } };
  * an empty value removes the parameter.
  */
@@ -270,11 +311,17 @@ export function rewrite(text, tag, decl, values) {
       appended.push(renderParam(key, value, "double"));
     }
   };
-  set(fileKey, fileValue, fileParam);
+  if (!decl.inner) set(fileKey, fileValue, fileParam);
   for (const [k, v] of wanted) set(k, v, named(tag, k));
   if (appended.length) {
     const at = insertionPoint(text, tag);
     edits.push([at, at, " " + appended.join(" ")]);
+  }
+  if (decl.inner && tag.inner) {
+    const [start, end] = tag.inner;
+    const inner = text.slice(start, end);
+    const out = renderInner(inner, files);
+    if (out !== inner) edits.push([start, end, out]);
   }
   if (!edits.length) return text;
   edits.sort((a, b) => a[0] - b[0]);

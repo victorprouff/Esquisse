@@ -12,8 +12,9 @@ import { blocks, parse, rewrite } from "./shortcodes.js";
 
 /** Declared blocks of a state: [{ block, tag, decl }]. */
 export function blocksOf(state, decls) {
-  const tags = parse(state.doc.toString());
-  return blocks(tags, decls).map((block) => ({
+  const text = state.doc.toString();
+  const tags = parse(text);
+  return blocks(text, tags, decls).map((block) => ({
     block,
     tag: tags[block.tag],
     decl: decls.find((d) => d.id === tags[block.tag].name),
@@ -25,9 +26,12 @@ export function blockAt(state, decls, pos) {
   return blocksOf(state, decls).find((b) => b.tag.start === pos) ?? null;
 }
 
-/** Text of a new block: `{{< id … >}}` with the given values. */
+/**
+ * Text of a new block: `{{< id … >}}` with the given values, and its
+ * closing tag when the list is between the tags.
+ */
 export function newBlockText(decl, values) {
-  const empty = `{{< ${decl.id} >}}`;
+  const empty = `{{< ${decl.id} >}}` + (decl.inner ? `\n{{< /${decl.id} >}}` : "");
   return rewrite(empty, parse(empty)[0], decl, normalize(values));
 }
 
@@ -75,13 +79,13 @@ function offsetOfLine(lines, index) {
 }
 
 /**
- * Line indexes (0-based) of a tag that stands alone on its lines (spaces
- * around allowed), or null for a tag inside a paragraph.
+ * Line indexes (0-based) of a tag (up to its closing tag, if paired) that
+ * stands alone on its lines (spaces around allowed), or null for a tag inside a paragraph.
  */
 export function wholeLines(state, tag) {
   const first = state.doc.lineAt(tag.start);
-  const last = state.doc.lineAt(tag.end);
-  if (state.sliceDoc(first.from, tag.start).trim() || state.sliceDoc(tag.end, last.to).trim()) return null;
+  const last = state.doc.lineAt(tag.outerEnd);
+  if (state.sliceDoc(first.from, tag.start).trim() || state.sliceDoc(tag.outerEnd, last.to).trim()) return null;
   return { s: first.number - 1, e: last.number - 1 };
 }
 
@@ -144,7 +148,7 @@ function withoutLines(lines, s, e, isBlank = blank) {
 /** Removes a block (the photos stay in the entry). */
 export function deleteBlock(state, found) {
   const span = wholeLines(state, found.tag);
-  if (!span) return { changes: { from: found.tag.start, to: found.tag.end } };
+  if (!span) return { changes: { from: found.tag.start, to: found.tag.outerEnd } };
   const lines = linesOf(state);
   const out = withoutLines(lines, span.s, span.e);
   const change = diff(state, lines.join("\n"), out.join("\n"));

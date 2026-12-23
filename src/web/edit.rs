@@ -205,7 +205,7 @@ pub fn edit_page(
 }
 
 /// Shortcode declarations as the editor reads them:
-/// `[{"id","label","kind","src","caption","params":[{"id","label","options":[{"value","label"}]}]}]`.
+/// `[{"id","label","kind","src","inner","insert","caption","params":[{"id","label","options":[{"value","label"}]}]}]`.
 pub fn shortcodes_json(decls: &[crate::contract::ShortcodeDecl]) -> String {
     use super::photos::json_str;
     let opt = |v: &Option<String>| v.as_deref().map(json_str).unwrap_or_else(|| "null".into());
@@ -234,10 +234,12 @@ pub fn shortcodes_json(decls: &[crate::contract::ShortcodeDecl]) -> String {
                 crate::contract::ShortcodeKind::Gallery => "gallery",
             };
             format!(
-                "{{\"id\":{},\"label\":{},\"kind\":\"{kind}\",\"src\":{},\"caption\":{},\"params\":[{}]}}",
+                "{{\"id\":{},\"label\":{},\"kind\":\"{kind}\",\"src\":{},\"inner\":{},\"insert\":{},\"caption\":{},\"params\":[{}]}}",
                 json_str(&d.id),
                 json_str(&d.label),
                 opt(&d.src),
+                d.inner,
+                d.insert,
                 opt(&d.caption),
                 params.join(",")
             )
